@@ -487,22 +487,6 @@ class SimulationViewModel {
         config.advanced.time.activeRate(for: config.rateRegime)
     }
 
-    /// Everything the "What am I looking at?" sheet explains (issue #34).
-    var infoSnapshot: InfoSnapshot {
-        InfoSnapshot(
-            config: config,
-            metrics: metrics,
-            systemMetrics: systemMetrics,
-            bodyLabels: bodyLabels,
-            coordinateScale: coordinateScale,
-            habitableZone: habitableZone,
-            habitableStatus: habitableStatus,
-            planetEquilibriumTemperature: planetEquilibriumTemperature,
-            isHabitableZoneOffScreen: isHabitableZoneOffScreen,
-            activeRealTimeRate: activeRealTimeRate
-        )
-    }
-
     /// Shows or hides the habitable zone. Only affects rendering, so it works
     /// while the simulation is running and doesn't restart it.
     func setHabitableZoneVisible(_ visible: Bool) {
@@ -579,11 +563,14 @@ class SimulationViewModel {
         syncState()
     }
 
+    /// Distance from the CoM the view fits, in simulation units.
+    var viewExtent: Double { zoom.maxExtent * viewportScale }
+
     /// Builds a transformer from the current canvas size, zoom extent, camera, and CoM.
     private func makeTransformer() -> CoordinateTransformer {
         CoordinateTransformer(
             canvasSize: currentCanvasSize,
-            simulationSeparation: zoom.maxExtent * viewportScale,
+            simulationSeparation: viewExtent,
             azimuth: cameraAzimuth,
             elevation: cameraElevation,
             centerOffset: zoom.centerOfMass
@@ -707,7 +694,7 @@ class SimulationViewModel {
         let display = config.advanced.display
         gravityWellScene = display.viewMode.showsWells ? GravityWellScene.make(
             bodies: bodies, config: config, metrics: metrics,
-            centerOfMass: zoom.centerOfMass, viewExtent: zoom.maxExtent * viewportScale,
+            centerOfMass: zoom.centerOfMass, viewExtent: viewExtent,
             habitableZone: habitableZone, trailLimit: display.trailPointLimit
         ) : nil
     }

@@ -43,6 +43,8 @@ a million and watch the copies diverge.
   after Kopparapu et al. 2013).
 - **Gravity-well view** – switch between 2D, Split and 3D to see spacetime as a rubber sheet
   pulled down into a well under each body, with the orbits riding on it.
+  Around a far-away Realistic black hole (Planet, S2) the true funnel is too shallow to see,
+  so its depth is exaggerated and labelled ("depth ×36"); the 2D grid is exaggerated by the same factor.
 - **Info sheet** ("What am I looking at?") explaining every element on screen.
 - **Advanced settings** – integrator (Velocity-Verlet, RK4, Yoshida 4), softening, collision
   mode, accuracy/speed, initial eccentricity, camera presets (top, tilted, edge-on),

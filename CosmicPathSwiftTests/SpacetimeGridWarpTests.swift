@@ -71,6 +71,52 @@ struct SchwarzschildGridWarpTests {
         #expect(zip(warped, warped.dropFirst()).allSatisfy { $0 < $1 })
     }
 
+    // MARK: Exaggerated (issue #40)
+
+    private func exaggerated(_ n: CGFloat, rs: CGFloat = 0.01, strength: CGFloat = 1) -> SchwarzschildGridWarp {
+        SchwarzschildGridWarp(center: .zero, schwarzschildRadius: rs, strength: strength, exaggeration: n)
+    }
+
+    @Test func isTrueScaleByDefault() {
+        #expect(warp(rs: 10).exaggeration == 1)
+    }
+
+    /// Far out it is the true warp of a hole N² rₛ wide: r' ≈ r − N√(rₛ r).
+    @Test func exaggerationMatchesTheDeepenedSlopeFarOut() {
+        let w = exaggerated(30)
+        let a: CGFloat = 0.01 * 900
+        let r: CGFloat = 100_000
+        let expected = r - (a * r).squareRoot()
+        #expect(abs(w.warpedDistance(r) - expected) / (r - expected) < 0.01)
+    }
+
+    /// Unlike the true-scale warp, it cuts no hole N² rₛ wide: it pinches to a point.
+    @Test func exaggerationPinchesWithoutAHole() {
+        let w = exaggerated(30)
+        for r: CGFloat in [0.5, 2, 9, 20] {
+            #expect(w.warpedDistance(r) > 0)
+            #expect(w.warpedDistance(r) < r)
+        }
+        #expect(w.warpedDistance(0) == 0)
+    }
+
+    @Test func exaggerationSqueezesMoreThanTrueScale() {
+        let r: CGFloat = 500
+        #expect(exaggerated(30).warpedDistance(r) < exaggerated(1).warpedDistance(r))
+    }
+
+    @Test(arguments: [0.25, 1.0, 3.0])
+    func exaggerationNeverFolds(strength: Double) {
+        let w = exaggerated(30, strength: CGFloat(strength))
+        let radii = stride(from: 0.0, through: 2000, by: 0.5).map { CGFloat($0) }
+        let warped = radii.map(w.warpedDistance)
+        #expect(zip(warped, warped.dropFirst()).allSatisfy { $0 < $1 })
+    }
+
+    @Test func exaggerationAtZeroStrengthIsFlat() {
+        #expect(exaggerated(30, strength: 0).warpedDistance(15) == 15)
+    }
+
     @Test func movesVerticesTowardTheHole() {
         let w = warp(rs: 10, center: CGPoint(x: 100, y: 100))
         let moved = w.warped(CGPoint(x: 140, y: 100))

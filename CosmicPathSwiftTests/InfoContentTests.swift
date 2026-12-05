@@ -253,6 +253,57 @@ struct InfoDisplayTests {
         #expect(wells.definition.contains("Flamm"))
     }
 
+    // MARK: Deepened funnel (issue #40)
+
+    /// Planet and S2 sit thousands of rₛ out: the sheet says its funnel is exaggerated, and by how much.
+    @Test(arguments: [StrongFieldScenario.blackHolePlanet, .sagittariusAStar])
+    func farBlackHoleWellsSayTheyAreExaggerated(scenario: StrongFieldScenario) throws {
+        let (content, viewModel) = Info.content {
+            Info.strongField(scenario)(&$0)
+            $0.advanced.display.viewMode = .threeD
+        }
+        let exaggeration = viewModel.infoSnapshot.wellExaggeration
+        #expect(exaggeration > 1)
+        #expect(exaggeration == viewModel.gravityWellScene?.surface.exaggeration)
+        let wells = try #require(content.section(.display)?.terms.first { $0.term == "Wells" })
+        let label = try #require(GravityWellSurface.exaggerationLabel(exaggeration))
+        #expect(wells.definition.contains("exaggerated \(label)"))
+    }
+
+    @Test func probeWellsAreTrueScale() throws {
+        let (content, viewModel) = Info.content {
+            Info.strongField(.stellarBlackHole)(&$0)
+            $0.advanced.display.viewMode = .threeD
+        }
+        #expect(viewModel.infoSnapshot.wellExaggeration == 1)
+        let wells = try #require(content.section(.display)?.terms.first { $0.term == "Wells" })
+        #expect(!wells.definition.contains("exaggerated"))
+    }
+
+    /// The 2D grid is exaggerated too (issue #40), and its Grid entry says so.
+    @Test func twoDGridSaysItIsExaggerated() throws {
+        let (content, viewModel) = Info.content(Info.strongField(.blackHolePlanet))
+        let exaggeration = viewModel.infoSnapshot.wellExaggeration
+        #expect(exaggeration > 1)
+        let grid = try #require(content.section(.display)?.terms.first { $0.term == "Grid" })
+        let label = try #require(GravityWellSurface.exaggerationLabel(exaggeration))
+        #expect(grid.definition.contains("exaggerated \(label)"))
+    }
+
+    @Test func probeGridIsTrueScale() throws {
+        let (content, _) = Info.content(Info.strongField(.stellarBlackHole))
+        let grid = try #require(content.section(.display)?.terms.first { $0.term == "Grid" })
+        #expect(!grid.definition.contains("exaggerated"))
+    }
+
+    @Test func exaggerationLabels() {
+        #expect(GravityWellSurface.exaggerationLabel(1) == nil)
+        #expect(GravityWellSurface.exaggerationLabel(1.04) == nil)
+        #expect(GravityWellSurface.exaggerationLabel(2.46) == "×2.5")
+        #expect(GravityWellSurface.exaggerationLabel(36.4) == "×36")
+        #expect(GravityWellSurface.exaggerationLabel(15_400) == "×15,400")
+    }
+
     @Test func snapshotFollowsTheViewModel() {
         let viewModel = Info.viewModel()
         #expect(viewModel.infoSnapshot.config.strongFieldScenario == .stellarBlackHole)

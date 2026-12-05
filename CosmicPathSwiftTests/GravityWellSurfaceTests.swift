@@ -152,6 +152,54 @@ struct FlammWellTests {
         #expect(abs(surface(strength: 2).depth(x: 6, y: 0) - 2 * surface().depth(x: 6, y: 0)) < 1e-9)
         #expect(surface(strength: 0).depth(x: 0, y: 0) == 0)
     }
+
+    @Test func isTrueScaleByDefault() {
+        #expect(surface().exaggeration == 1)
+    }
+
+    // MARK: Deepened funnel (issue #40)
+
+    private func deepened(
+        exaggeration: Double = 3, dimple: FlammDimple? = nil, strength: Double = 1
+    ) -> GravityWellSurface {
+        GravityWellSurface(
+            sources: [WellSource(x: 0, y: 0, mass: 10), WellSource(x: 16, y: 0, mass: 1e-6)],
+            profile: .flamm(schwarzschildRadius: rs, rimRadius: rim, exaggeration: exaggeration, dimple: dimple),
+            strength: strength
+        )
+    }
+
+    /// The exaggeration scales the depth everywhere, so the funnel keeps its shape.
+    @Test func exaggerationDeepensWithoutChangingTheShape() {
+        let sheet = deepened()
+        #expect(sheet.exaggeration == 3)
+        for r in [2.5, 6, 30] {
+            #expect(abs(sheet.depth(x: r, y: 0) - 3 * (z(rim) - z(r))) < 1e-9)
+        }
+        #expect(abs(sheet.horizonDepth! - 3 * z(rim)) < 1e-9)
+        #expect(sheet.depth(x: rim * 2, y: 0) == 0)
+    }
+
+    /// A planet or S2 dents the sheet: the Newtonian well of a minimum-weight body on top of the funnel.
+    @Test func dimpleDentsTheSheetAtTheOrbiter() {
+        let dimple = FlammDimple(width: 2, depthScale: 10, cap: 14)
+        let sheet = deepened(dimple: dimple)
+        let plain = deepened()
+        let extraAtOrbiter = sheet.depth(x: 16, y: 0) - plain.depth(x: 16, y: 0)
+        let expected = 14 * tanh(10 * GravityWellSurface.minimumWeight / 14)
+        #expect(abs(extraAtOrbiter - expected) < 1e-9)
+
+        // It fades with distance from the orbiter and leaves the hole's bottom almost untouched.
+        let extraFar = sheet.depth(x: 16, y: 20) - plain.depth(x: 16, y: 20)
+        #expect(extraFar < extraAtOrbiter / 5)
+        #expect(sheet.horizonDepth == plain.horizonDepth)
+    }
+
+    @Test func zeroStrengthFlattensFunnelAndDimple() {
+        let sheet = deepened(dimple: FlammDimple(width: 2, depthScale: 10, cap: 14), strength: 0)
+        #expect(sheet.depth(x: 16, y: 0) == 0)
+        #expect(sheet.depth(x: 0, y: 0) == 0)
+    }
 }
 
 // MARK: - Choosing the profile
@@ -206,9 +254,51 @@ struct GravityWellSurfaceFactoryTests {
         let probe = CelestialBody(id: 1, kind: .planet, mass: 1e-9, position: Vector3D(x: 160, y: 0, z: 0), velocity: .zero)
         let sheet = GravityWellSurface.make(bodies: [hole, probe], config: config, viewExtent: 160, strength: 1)
         let rs = config.scale.constants.schwarzschildRadius(mass: 10)
+        // The Probe's funnel is deep enough at true scale: no exaggeration, no dimple.
         #expect(sheet.profile == .flamm(
             schwarzschildRadius: rs, rimRadius: max(GravityWellSurface.rimFraction * 160, 2 * rs)
         ))
+        #expect(sheet.exaggeration == 1)
+    }
+
+    // MARK: Deepened funnel (issue #40)
+
+    private func strongField(_ scenario: StrongFieldScenario) -> SimulationConfig {
+        var config = SimulationConfig()
+        config.advanced.scale = .realistic
+        config.isBlackHoleMode = true
+        config.strongFieldScenario = scenario
+        return config
+    }
+
+    /// Planet (~32,500 rₛ out) and S2 (~6,000 rₛ) are deepened to half the view extent.
+    @Test(arguments: [(StrongFieldScenario.blackHolePlanet, 6.5e5), (.sagittariusAStar, 5.2e10)])
+    func farFromTheHoleTheFunnelIsDeepened(scenario: StrongFieldScenario, extent: Double) throws {
+        let config = strongField(scenario)
+        let rs = config.strongFieldSchwarzschildRadius
+        let hole = CelestialBody(id: 0, kind: .star, mass: rs / 2, position: .zero, velocity: .zero)
+        let orbiter = CelestialBody(
+            id: 1, kind: .planet, mass: 1e-6, position: Vector3D(x: 0.8 * extent, y: 0, z: 0), velocity: .zero
+        )
+        let sheet = GravityWellSurface.make(bodies: [hole, orbiter], config: config, viewExtent: extent, strength: 1)
+        #expect(sheet.exaggeration > 10)
+        let horizon = try #require(sheet.horizonDepth)
+        #expect(abs(horizon / extent - GravityWellSurface.minimumFlammDepthFraction) < 1e-9)
+        guard case let .flamm(_, _, _, dimple) = sheet.profile else { Issue.record("not Flamm"); return }
+        #expect(dimple == FlammDimple(
+            width: GravityWellSurface.wellWidthFraction * extent,
+            depthScale: GravityWellSurface.depthFraction * extent,
+            cap: GravityWellSurface.capFraction * extent
+        ))
+    }
+
+    /// Grid Warp scales the deepened funnel like any other.
+    @Test func gridWarpScalesTheDeepenedFunnel() throws {
+        let config = strongField(.blackHolePlanet)
+        let hole = CelestialBody(id: 0, kind: .star, mass: 10, position: .zero, velocity: .zero)
+        let twice = GravityWellSurface.make(bodies: [hole], config: config, viewExtent: 6.5e5, strength: 2)
+        let once = GravityWellSurface.make(bodies: [hole], config: config, viewExtent: 6.5e5, strength: 1)
+        #expect(abs(try #require(twice.horizonDepth) - 2 * (try #require(once.horizonDepth))) < 1e-6)
     }
 }
 

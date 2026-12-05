@@ -30,6 +30,9 @@ struct InfoSnapshot {
     var isHabitableZoneOffScreen = false
     /// The Realistic "1 s = X" rate in effect.
     var activeRealTimeRate: RealTimeRate = .oneMonth
+    /// How much a far-away black hole's curvature is exaggerated, on the sheet
+    /// and the 2D grid (issue #40); 1 at true scale.
+    var wellExaggeration: Double = 1
 }
 
 // MARK: - Content
@@ -357,7 +360,7 @@ extension InfoContent {
                     term: "Grid",
                     definition: config.isStrongField
                         ? "Spacetime drawn as a funnel around the black hole (Flamm's paraboloid): deep near the "
-                            + "horizon, almost flat far away. A picture only; the physics doesn't use it."
+                            + "horizon, almost flat far away." + exaggerationNote + " A picture only; the physics doesn't use it."
                         : "Dips toward each mass to suggest curved spacetime. A picture only; the physics doesn't use it."
                 ))
             }
@@ -389,11 +392,18 @@ extension InfoContent {
             return section
         }
 
+        /// Says how much a far-away funnel is exaggerated (issue #40); empty at true scale.
+        private var exaggerationNote: String {
+            guard let label = GravityWellSurface.exaggerationLabel(snapshot.wellExaggeration) else { return "" }
+            return " This far from the hole the real funnel would be almost invisible, so it is exaggerated "
+                + label + "."
+        }
+
         /// The gravity-well sheet (issue #38): what it shows and what it leaves out.
         private var wellTerms: [InfoTerm] {
             let shape = config.isStrongField
                 ? "Around a Realistic black hole it is Flamm's paraboloid, the shape of space near the hole: "
-                    + "a deep funnel down to the horizon, almost flat far away."
+                    + "a deep funnel down to the horizon, almost flat far away." + exaggerationNote
                 : "Heavier bodies dig deeper wells, but depth grows with the log of the mass, so light bodies "
                     + "stay visible next to heavy ones. The rings around each well are in its body's colour."
             return [

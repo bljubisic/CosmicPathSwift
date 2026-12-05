@@ -82,6 +82,16 @@ enum SpacetimeGridWarp {
 /// local squeeze is about √(rₛ/r): it collapses at the horizon, is strong
 /// within a few rₛ, and fades slowly far away. r' grows with r for every
 /// s ≥ 0, so grid lines never fold over.
+///
+/// Far from the hole (Planet, S2: thousands of rₛ) that squeeze is invisible,
+/// so it is exaggerated N× (issue #40, N from `GravityWellSurface.flammExaggeration`,
+/// like the sheet's depth). The slope N√(rₛ/r) is a hole N² rₛ wide, but
+/// cutting a hole that size would read as a giant horizon, so the exaggerated
+/// warp is softened to pinch to a point instead:
+///
+///     r' = r · (1 − √(a/(r + a)))^s,   a = N² rₛ
+///
+/// ≈ r − √(a·r) far out, → 0 smoothly at the centre, and still never folds.
 struct SchwarzschildGridWarp {
     /// The black hole's position on the canvas.
     let center: CGPoint
@@ -89,6 +99,8 @@ struct SchwarzschildGridWarp {
     let schwarzschildRadius: CGFloat
     /// Grid Warp setting: 0 flat, 1 the geometric slope, more exaggerates it.
     let strength: CGFloat
+    /// How much a far-away hole's slope is exaggerated; 1 at true scale.
+    var exaggeration: CGFloat = 1
 
     /// Bisection steps when finding the padding (precision ≈ 2⁻³⁰ of the range).
     private static let paddingSearchSteps = 30
@@ -108,6 +120,10 @@ struct SchwarzschildGridWarp {
     /// r' for a vertex at distance `distance` from the hole.
     func warpedDistance(_ distance: CGFloat) -> CGFloat {
         guard strength > 0, schwarzschildRadius > 0 else { return distance }
+        if exaggeration > 1 {
+            let reach = schwarzschildRadius * exaggeration * exaggeration
+            return distance * pow(1 - sqrt(reach / (distance + reach)), strength)
+        }
         guard distance > schwarzschildRadius else { return 0 }
         return distance * pow(1 - sqrt(schwarzschildRadius / distance), strength)
     }
