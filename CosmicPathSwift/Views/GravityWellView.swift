@@ -50,6 +50,10 @@ struct GravityWellView: View {
                     .offset(y: verticalShift(mesh: mesh, size: geometry.size))
                 }
 
+                if let label = exaggerationLabel {
+                    exaggerationCaption(label)
+                }
+
                 if showsOverlays {
                     CanvasOverlaysView(viewModel: viewModel, insets: overlayInsets,
                                        showsFormulas: showsFormulas, showsEventBanner: showsEventBanner)
@@ -67,6 +71,28 @@ struct GravityWellView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    // MARK: - Exaggeration
+
+    /// "×36" while a far-away black hole's funnel is deepened (issue #40).
+    private var exaggerationLabel: String? {
+        viewModel.gravityWellScene.flatMap { GravityWellSurface.exaggerationLabel($0.surface.exaggeration) }
+    }
+
+    /// Bottom-trailing caption, above the floating controls.
+    private func exaggerationCaption(_ label: String) -> some View {
+        Text("depth \(label)")
+            .font(.caption2.monospaced())
+            .foregroundStyle(.white.opacity(0.6))
+            .padding(.trailing, Self.captionMargin + overlayInsets.trailing)
+            .padding(.bottom, Self.captionMargin + contentInsets.bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .allowsHitTesting(false)
+            .accessibilityLabel("Well depth exaggerated \(label.dropFirst()) times")
+    }
+
+    /// Gap between the caption and the panel's edges.
+    private static let captionMargin: CGFloat = 10
 
     // MARK: - Camera
 

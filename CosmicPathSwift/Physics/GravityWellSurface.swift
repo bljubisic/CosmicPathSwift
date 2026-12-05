@@ -230,6 +230,16 @@ extension GravityWellSurface {
         )
     }
 
+    /// Below this exaggeration the sheet counts as true scale and gets no label.
+    static let exaggerationLabelThreshold = 1.05
+
+    /// "×2.5" or "×36" for an exaggerated funnel; nil when it is (about) true scale.
+    static func exaggerationLabel(_ exaggeration: Double) -> String? {
+        guard exaggeration >= exaggerationLabelThreshold else { return nil }
+        if exaggeration < 10 { return "×" + String(format: "%.1f", exaggeration) }
+        return "×" + SimulationConfig.groupedInteger(exaggeration)
+    }
+
     /// Multiplier that brings a true-scale funnel's depth up to
     /// `minimumFlammDepthFraction` of the view; 1 if it is already that deep.
     /// The true depth, 2√(rₛ·rim), shrinks relative to the view as √(rₛ/extent).
