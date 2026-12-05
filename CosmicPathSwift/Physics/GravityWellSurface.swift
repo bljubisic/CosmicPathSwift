@@ -211,10 +211,9 @@ extension GravityWellSurface {
     ) -> GravityWellProfile {
         if config.isStrongField, let hole = bodies.first {
             let rs = config.scale.constants.schwarzschildRadius(mass: hole.mass)
-            let rim = max(rimFraction * viewExtent, 2 * rs)
             return .flamm(
-                schwarzschildRadius: rs, rimRadius: rim,
-                exaggeration: flammExaggeration(rs: rs, rim: rim, viewExtent: viewExtent),
+                schwarzschildRadius: rs, rimRadius: flammRim(rs: rs, viewExtent: viewExtent),
+                exaggeration: flammExaggeration(rs: rs, viewExtent: viewExtent),
                 dimple: config.isBlackHolePlanet || config.isGalacticCenter ? FlammDimple(
                     width: wellWidthFraction * viewExtent,
                     depthScale: depthFraction * viewExtent,
@@ -240,11 +239,17 @@ extension GravityWellSurface {
         return "×" + SimulationConfig.groupedInteger(exaggeration)
     }
 
+    /// Where the Flamm funnel meets the flat sheet.
+    private static func flammRim(rs: Double, viewExtent: Double) -> Double {
+        max(rimFraction * viewExtent, 2 * rs)
+    }
+
     /// Multiplier that brings a true-scale funnel's depth up to
     /// `minimumFlammDepthFraction` of the view; 1 if it is already that deep.
     /// The true depth, 2√(rₛ·rim), shrinks relative to the view as √(rₛ/extent).
-    private static func flammExaggeration(rs: Double, rim: Double, viewExtent: Double) -> Double {
-        let trueDepth = flammDepth(r: 0, rs: rs, rim: rim)
+    /// The 2D grid's `SchwarzschildGridWarp` uses the same factor.
+    static func flammExaggeration(rs: Double, viewExtent: Double) -> Double {
+        let trueDepth = flammDepth(r: 0, rs: rs, rim: flammRim(rs: rs, viewExtent: viewExtent))
         guard trueDepth > 0, viewExtent > 0 else { return 1 }
         return max(1, minimumFlammDepthFraction * viewExtent / trueDepth)
     }

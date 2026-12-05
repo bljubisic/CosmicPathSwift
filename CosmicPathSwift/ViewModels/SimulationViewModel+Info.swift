@@ -22,7 +22,7 @@ extension SimulationViewModel {
             planetEquilibriumTemperature: planetEquilibriumTemperature,
             isHabitableZoneOffScreen: isHabitableZoneOffScreen,
             activeRealTimeRate: activeRealTimeRate,
-            wellExaggeration: gravityWellScene?.surface.exaggeration ?? 1
+            wellExaggeration: flammExaggeration
         )
     }
 }

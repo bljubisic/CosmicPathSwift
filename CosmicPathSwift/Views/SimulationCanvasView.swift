@@ -354,7 +354,8 @@ struct SimulationCanvasView: View {
     /// How the grid is bent, scaled by the Advanced sheet's warp-strength setting.
     ///
     /// - Realistic black holes (strong field): `SchwarzschildGridWarp` around
-    ///   the hole, from its rₛ on screen. The orbiting probe, planet or star is
+    ///   the hole, from its rₛ on screen, exaggerated far from the hole like the
+    ///   gravity-well sheet (issue #40). The orbiting probe, planet or star is
     ///   far too light to matter.
     /// - 2-body Visual: a single pull toward body1 of mass × zoom × 0.04 points
     ///   (the planet's pull is negligible).
@@ -367,7 +368,8 @@ struct SimulationCanvasView: View {
         if config.isStrongField, let holeMass = viewModel.bodyMasses.first {
             let rs = CGFloat(config.scale.constants.schwarzschildRadius(mass: holeMass) * viewModel.coordinateScale)
             return .curvature(SchwarzschildGridWarp(
-                center: viewModel.body1Position, schwarzschildRadius: rs, strength: userStrength
+                center: viewModel.body1Position, schwarzschildRadius: rs, strength: userStrength,
+                exaggeration: CGFloat(viewModel.flammExaggeration)
             ))
         }
         guard isThreeBody || config.isRealistic else {

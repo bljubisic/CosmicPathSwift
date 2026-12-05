@@ -9,6 +9,15 @@ import Foundation
 
 extension SimulationViewModel {
 
+    /// How much a far-away Realistic black hole's curvature is exaggerated
+    /// (issue #40): the sheet's depth and the 2D grid's squeeze. 1 at true
+    /// scale and outside strong field.
+    var flammExaggeration: Double {
+        guard config.isStrongField, let holeMass = bodyMasses.first else { return 1 }
+        let rs = config.scale.constants.schwarzschildRadius(mass: holeMass)
+        return GravityWellSurface.flammExaggeration(rs: rs, viewExtent: viewExtent)
+    }
+
     /// Elevation of the sheet's camera, within `WellCamera.elevationRange`.
     var wellCameraElevation: Double { wellCamera.elevation }
 

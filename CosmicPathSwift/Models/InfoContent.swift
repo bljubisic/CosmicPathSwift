@@ -30,8 +30,8 @@ struct InfoSnapshot {
     var isHabitableZoneOffScreen = false
     /// The Realistic "1 s = X" rate in effect.
     var activeRealTimeRate: RealTimeRate = .oneMonth
-    /// How much the gravity-well sheet's funnel is deepened (issue #40); 1 at
-    /// true scale or when no sheet is shown.
+    /// How much a far-away black hole's curvature is exaggerated, on the sheet
+    /// and the 2D grid (issue #40); 1 at true scale.
     var wellExaggeration: Double = 1
 }
 
@@ -360,7 +360,7 @@ extension InfoContent {
                     term: "Grid",
                     definition: config.isStrongField
                         ? "Spacetime drawn as a funnel around the black hole (Flamm's paraboloid): deep near the "
-                            + "horizon, almost flat far away. A picture only; the physics doesn't use it."
+                            + "horizon, almost flat far away." + exaggerationNote + " A picture only; the physics doesn't use it."
                         : "Dips toward each mass to suggest curved spacetime. A picture only; the physics doesn't use it."
                 ))
             }
@@ -392,10 +392,10 @@ extension InfoContent {
             return section
         }
 
-        /// Says how much a far-away funnel is deepened (issue #40); empty at true scale.
+        /// Says how much a far-away funnel is exaggerated (issue #40); empty at true scale.
         private var exaggerationNote: String {
             guard let label = GravityWellSurface.exaggerationLabel(snapshot.wellExaggeration) else { return "" }
-            return " This far from the hole the real funnel would be almost invisible, so its depth is exaggerated "
+            return " This far from the hole the real funnel would be almost invisible, so it is exaggerated "
                 + label + "."
         }
 

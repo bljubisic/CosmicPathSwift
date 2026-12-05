@@ -253,6 +253,30 @@ struct GravityWellViewModelTests {
         #expect(try #require(vm.gravityWellScene).surface.exaggeration == 1)
     }
 
+    /// The 2D grid uses the same exaggeration as the sheet (issue #40), in any view mode.
+    @Test(arguments: [CanvasViewMode.twoD, .threeD])
+    func flammExaggerationMatchesTheSheet(mode: CanvasViewMode) throws {
+        let vm = SimulationViewModel()
+        vm.setup(canvasSize: canvas)
+        vm.open(.planet, canvasSize: canvas)
+        vm.pause()
+        vm.config.advanced.display.viewMode = .threeD
+        let sheet = try #require(vm.gravityWellScene).surface.exaggeration
+        vm.config.advanced.display.viewMode = mode
+        #expect(sheet > 1)
+        #expect(abs(vm.flammExaggeration - sheet) < 1e-9)
+    }
+
+    @Test func flammExaggerationIsOneOutsideFarBlackHoles() {
+        let (vm, _) = makeViewModel()
+        #expect(vm.flammExaggeration == 1)
+        let probe = SimulationViewModel()
+        probe.setup(canvasSize: canvas)
+        probe.open(.probe, canvasSize: canvas)
+        probe.pause()
+        #expect(probe.flammExaggeration == 1)
+    }
+
     @Test func resetRestoresTheWellCamera() {
         let (vm, _) = makeViewModel()
         vm.rotateWellCamera(deltaAzimuth: 0, deltaElevation: -0.5)

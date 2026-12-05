@@ -563,11 +563,14 @@ class SimulationViewModel {
         syncState()
     }
 
+    /// Distance from the CoM the view fits, in simulation units.
+    var viewExtent: Double { zoom.maxExtent * viewportScale }
+
     /// Builds a transformer from the current canvas size, zoom extent, camera, and CoM.
     private func makeTransformer() -> CoordinateTransformer {
         CoordinateTransformer(
             canvasSize: currentCanvasSize,
-            simulationSeparation: zoom.maxExtent * viewportScale,
+            simulationSeparation: viewExtent,
             azimuth: cameraAzimuth,
             elevation: cameraElevation,
             centerOffset: zoom.centerOfMass
@@ -691,7 +694,7 @@ class SimulationViewModel {
         let display = config.advanced.display
         gravityWellScene = display.viewMode.showsWells ? GravityWellScene.make(
             bodies: bodies, config: config, metrics: metrics,
-            centerOfMass: zoom.centerOfMass, viewExtent: zoom.maxExtent * viewportScale,
+            centerOfMass: zoom.centerOfMass, viewExtent: viewExtent,
             habitableZone: habitableZone, trailLimit: display.trailPointLimit
         ) : nil
     }

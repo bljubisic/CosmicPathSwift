@@ -280,10 +280,20 @@ struct InfoDisplayTests {
         #expect(!wells.definition.contains("exaggerated"))
     }
 
-    /// 2D has no sheet, so nothing is exaggerated.
-    @Test func twoDHasNoExaggeration() {
-        let viewModel = Info.viewModel(Info.strongField(.blackHolePlanet))
-        #expect(viewModel.infoSnapshot.wellExaggeration == 1)
+    /// The 2D grid is exaggerated too (issue #40), and its Grid entry says so.
+    @Test func twoDGridSaysItIsExaggerated() throws {
+        let (content, viewModel) = Info.content(Info.strongField(.blackHolePlanet))
+        let exaggeration = viewModel.infoSnapshot.wellExaggeration
+        #expect(exaggeration > 1)
+        let grid = try #require(content.section(.display)?.terms.first { $0.term == "Grid" })
+        let label = try #require(GravityWellSurface.exaggerationLabel(exaggeration))
+        #expect(grid.definition.contains("exaggerated \(label)"))
+    }
+
+    @Test func probeGridIsTrueScale() throws {
+        let (content, _) = Info.content(Info.strongField(.stellarBlackHole))
+        let grid = try #require(content.section(.display)?.terms.first { $0.term == "Grid" })
+        #expect(!grid.definition.contains("exaggerated"))
     }
 
     @Test func exaggerationLabels() {
