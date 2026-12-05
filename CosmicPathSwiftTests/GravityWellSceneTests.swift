@@ -229,6 +229,30 @@ struct GravityWellViewModelTests {
         vm.pause()
     }
 
+    /// Issue #40: with the real engine, Planet and S2 show a well at least half the view deep.
+    @Test(arguments: [AppScenario.planet, .s2])
+    func farBlackHoleScenariosShowADeepWell(scenario: AppScenario) throws {
+        let vm = SimulationViewModel()
+        vm.setup(canvasSize: canvas)
+        vm.config.advanced.display.viewMode = .threeD
+        vm.open(scenario, canvasSize: canvas)
+        vm.pause()
+        vm.tick()
+        let scene = try #require(vm.gravityWellScene)
+        let depth = try #require(scene.surface.horizonDepth)
+        #expect(depth / scene.viewExtent >= GravityWellSurface.minimumFlammDepthFraction - 1e-9)
+    }
+
+    @Test func probeKeepsItsTrueScaleFunnel() throws {
+        let vm = SimulationViewModel()
+        vm.setup(canvasSize: canvas)
+        vm.config.advanced.display.viewMode = .threeD
+        vm.open(.probe, canvasSize: canvas)
+        vm.pause()
+        vm.tick()
+        #expect(try #require(vm.gravityWellScene).surface.exaggeration == 1)
+    }
+
     @Test func resetRestoresTheWellCamera() {
         let (vm, _) = makeViewModel()
         vm.rotateWellCamera(deltaAzimuth: 0, deltaElevation: -0.5)

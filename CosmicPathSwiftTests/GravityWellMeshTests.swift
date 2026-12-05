@@ -106,6 +106,33 @@ struct GravityWellMeshTests {
         #expect(Set(mesh.contours.map(\.bodyIndex)) == [0])
     }
 
+    /// Far from the hole (issue #40) the contours sit at fractions of the rim,
+    /// since 2–8 rₛ would be sub-pixel, and the planet's dimple gets its own.
+    @Test func deepenedFunnelHasVisibleContours() {
+        var config = SimulationConfig()
+        config.advanced.scale = .realistic
+        config.isBlackHoleMode = true
+        config.strongFieldScenario = .blackHolePlanet
+        let extent = 6.5e5
+        let hole = CelestialBody(id: 0, kind: .star, mass: 10, position: .zero, velocity: .zero)
+        let planet = CelestialBody(id: 1, kind: .planet, mass: 3e-6, position: Vector3D(x: 5e5, y: 0, z: 0), velocity: .zero)
+        let scene = GravityWellScene.make(
+            bodies: [hole, planet], config: config, metrics: RelativisticMetrics(), centerOfMass: .zero,
+            viewExtent: extent, habitableZone: nil, trailLimit: 0
+        )
+        let t = CoordinateTransformer(canvasSize: CGSize(width: 400, height: 600), simulationSeparation: extent,
+                                      azimuth: 0, elevation: WellCamera.defaultElevation)
+        let mesh = GravityWellMesh.make(scene: scene, transformer: t)
+        let holeContours = mesh.contours.filter { $0.bodyIndex == 0 }
+        #expect(holeContours.count == GravityWellMesh.deepenedContourFractions.count)
+        #expect(mesh.contours.filter { $0.bodyIndex == 1 }.count == GravityWellMesh.newtonianContourRadii.count)
+        // The outermost hole contour spans a good part of the screen.
+        let xs = holeContours.last!.points.map(\.x)
+        #expect(xs.max()! - xs.min()! > 100)
+        // The funnel is deep on screen too.
+        #expect(mesh.bodyPoints[0].y - t.simulationToCanvas(.zero).y > 50)
+    }
+
     @Test func ringsAreProjectedOntoTheSurface() {
         var metrics = RelativisticMetrics()
         metrics.schwarzschildRadius = 5

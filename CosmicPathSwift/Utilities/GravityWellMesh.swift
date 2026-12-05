@@ -46,6 +46,9 @@ struct GravityWellMesh {
     static let newtonianContourRadii = [0.5, 1, 2]
     /// Contour radii, in rₛ (Flamm funnel).
     static let flammContourRadii = [2.0, 4, 8]
+    /// Contour radii of a deepened Flamm funnel, as fractions of its rim: far
+    /// from the hole a few rₛ is sub-pixel (issue #40).
+    static let deepenedContourFractions = [0.1, 0.25, 0.5]
 
     /// Total projected points, for the frame budget.
     var pointCount: Int {
@@ -93,7 +96,7 @@ struct GravityWellMesh {
 
     /// Half the sheet's side: out to the Flamm rim, or `rimFraction` of the view.
     private static func sheetHalfSize(_ scene: GravityWellScene) -> Double {
-        if case let .flamm(_, rim) = scene.surface.profile { return rim }
+        if case let .flamm(_, rim, _, _) = scene.surface.profile { return rim }
         return GravityWellSurface.rimFraction * scene.viewExtent
     }
 
@@ -109,24 +112,35 @@ struct GravityWellMesh {
     }
 
     /// Contours around each body with a well: every weighted body for
-    /// Newtonian wells, only the hole for a Flamm funnel.
+    /// Newtonian wells; for a Flamm funnel the hole, plus the orbiter's dimple.
     private static func contours(_ scene: GravityWellScene) -> [(index: Int, circle: [PlanePoint])] {
         let surface = scene.surface
         switch surface.profile {
         case .newtonian:
             return scene.bodies.indices.filter { surface.weight(of: $0) > 0 }.flatMap { index in
-                let width = surface.wellWidth(of: index)
-                return newtonianContourRadii.map { (index, circle(center: scene.bodies[index].position, radius: $0 * width)) }
+                ringsAround(scene, index: index, radii: newtonianContourRadii.map { $0 * surface.wellWidth(of: index) })
             }
-        case let .flamm(rs, rim):
-            guard let hole = scene.bodies.first else { return [] }
-            return flammContourRadii.map { $0 * rs }.filter { $0 < rim }.map { (0, circle(center: hole.position, radius: $0)) }
+        case let .flamm(rs, rim, exaggeration, dimple):
+            guard !scene.bodies.isEmpty else { return [] }
+            let holeRadii = exaggeration > 1
+                ? deepenedContourFractions.map { $0 * rim }
+                : flammContourRadii.map { $0 * rs }.filter { $0 < rim }
+            let orbiterRadii = dimple.map { dimple in newtonianContourRadii.map { $0 * dimple.width } } ?? []
+            return ringsAround(scene, index: 0, radii: holeRadii)
+                + scene.bodies.indices.dropFirst().flatMap { ringsAround(scene, index: $0, radii: orbiterRadii) }
         }
+    }
+
+    /// Circles of `radii` around body `index`.
+    private static func ringsAround(
+        _ scene: GravityWellScene, index: Int, radii: [Double]
+    ) -> [(index: Int, circle: [PlanePoint])] {
+        radii.map { (index, circle(center: scene.bodies[index].position, radius: $0)) }
     }
 
     /// The horizon circle at the bottom of the throat (r = rₛ, so at full depth).
     private static func horizon(_ scene: GravityWellScene) -> [PlanePoint]? {
-        guard case let .flamm(rs, _) = scene.surface.profile, let hole = scene.bodies.first else { return nil }
+        guard case let .flamm(rs, _, _, _) = scene.surface.profile, let hole = scene.bodies.first else { return nil }
         return circle(center: hole.position, radius: rs)
     }
 

@@ -12,7 +12,10 @@
 //    to a heavy one, then soft-capped with tanh so the deepest well has no
 //    flat bottom.
 //  - `flamm` (strong field): Flamm's paraboloid z = 2√(rₛ(r − rₛ)) around
-//    the black hole, the same geometry as `SchwarzschildGridWarp`.
+//    the black hole, the same geometry as `SchwarzschildGridWarp`. Far from
+//    the hole (Planet, S2: thousands of rₛ) the true funnel is too shallow
+//    to see, so it is deepened, keeping its shape, and the orbiter gets a
+//    dimple of its own (issue #40).
 //
 //  Depth is in simulation length units and positive downward (into the well).
 //  Bodies are flattened onto the orbital plane: only x and y are used.
@@ -32,6 +35,16 @@ struct WellSource: Equatable, Sendable {
     var minimumWidth: Double = 0
 }
 
+// MARK: - FlammDimple
+
+/// The orbiter's own Newtonian well on a Flamm sheet: a minimum-weight body's
+/// softened, soft-capped well (the planet in Planet, S2 in S2).
+struct FlammDimple: Equatable, Sendable {
+    let width: Double
+    let depthScale: Double
+    let cap: Double
+}
+
 // MARK: - GravityWellProfile
 
 /// The shape of the wells.
@@ -43,7 +56,10 @@ enum GravityWellProfile: Equatable, Sendable {
     /// - cap: depth the tanh soft cap approaches but never reaches.
     case newtonian(wellWidth: Double, depthScale: Double, cap: Double)
     /// Flamm's paraboloid around the first source, flat from `rimRadius` out.
-    case flamm(schwarzschildRadius: Double, rimRadius: Double)
+    /// - exaggeration: depth multiplier, 1 at true scale; deepens a funnel too
+    ///   shallow to see without changing its shape.
+    /// - dimple: the other sources' own wells, or nil (the Probe is a point mass).
+    case flamm(schwarzschildRadius: Double, rimRadius: Double, exaggeration: Double = 1, dimple: FlammDimple? = nil)
 }
 
 // MARK: - GravityWellSurface
@@ -68,6 +84,10 @@ struct GravityWellSurface: Equatable, Sendable {
     static let capFraction = 1.4
     /// Radius where the Flamm funnel meets the flat sheet, as a fraction of the view extent.
     static let rimFraction = 1.6
+    /// Shallowest a Flamm funnel may look: its depth as a fraction of the view
+    /// extent. Shallower true-scale funnels are deepened to it (the Probe's,
+    /// about 0.8, is left alone).
+    static let minimumFlammDepthFraction = 0.5
 
     init(sources: [WellSource], profile: GravityWellProfile, strength: Double) {
         self.sources = sources
@@ -84,16 +104,23 @@ struct GravityWellSurface: Equatable, Sendable {
         switch profile {
         case let .newtonian(wellWidth, depthScale, cap):
             return newtonianDepth(x: x, y: y, wellWidth: wellWidth, depthScale: depthScale, cap: cap)
-        case let .flamm(rs, rim):
+        case let .flamm(rs, rim, exaggeration, dimple):
             let hole = sources[0]
-            return strength * Self.flammDepth(r: hypot(x - hole.x, y - hole.y), rs: rs, rim: rim)
+            let funnel = strength * exaggeration * Self.flammDepth(r: hypot(x - hole.x, y - hole.y), rs: rs, rim: rim)
+            return funnel + (dimple.map { dimpleDepth(x: x, y: y, dimple: $0) } ?? 0)
         }
     }
 
-    /// Depth at the bottom of the Flamm throat; nil for Newtonian wells.
+    /// Depth of the Flamm funnel at the bottom of its throat; nil for Newtonian wells.
     var horizonDepth: Double? {
-        guard case let .flamm(rs, rim) = profile else { return nil }
-        return strength * Self.flammDepth(r: 0, rs: rs, rim: rim)
+        guard case let .flamm(rs, rim, exaggeration, _) = profile else { return nil }
+        return strength * exaggeration * Self.flammDepth(r: 0, rs: rs, rim: rim)
+    }
+
+    /// How much a Flamm funnel is deepened beyond true scale; 1 otherwise.
+    var exaggeration: Double {
+        guard case let .flamm(_, _, exaggeration, _) = profile else { return 1 }
+        return exaggeration
     }
 
     /// Width ε of source `index`'s well: the profile's width, or the source's minimum if wider.
@@ -118,6 +145,16 @@ struct GravityWellSurface: Equatable, Sendable {
             raw += weight * width / (r * r + width * width).squareRoot()
         }
         return cap * tanh(strength * depthScale * raw / cap)
+    }
+
+    /// The orbiters' minimum-weight wells on a Flamm sheet (every source but the hole).
+    private func dimpleDepth(x: Double, y: Double, dimple: FlammDimple) -> Double {
+        guard dimple.width > 0, dimple.cap > 0 else { return 0 }
+        let raw = sources.dropFirst().reduce(0.0) { sum, source in
+            let r = hypot(x - source.x, y - source.y)
+            return sum + Self.minimumWeight * dimple.width / (r * r + dimple.width * dimple.width).squareRoot()
+        }
+        return dimple.cap * tanh(strength * dimple.depthScale * raw / dimple.cap)
     }
 
     /// z(rim) − z(r) with z = 2√(rₛ(r − rₛ)); deepest inside the horizon, 0 past the rim.
@@ -174,7 +211,16 @@ extension GravityWellSurface {
     ) -> GravityWellProfile {
         if config.isStrongField, let hole = bodies.first {
             let rs = config.scale.constants.schwarzschildRadius(mass: hole.mass)
-            return .flamm(schwarzschildRadius: rs, rimRadius: max(rimFraction * viewExtent, 2 * rs))
+            let rim = max(rimFraction * viewExtent, 2 * rs)
+            return .flamm(
+                schwarzschildRadius: rs, rimRadius: rim,
+                exaggeration: flammExaggeration(rs: rs, rim: rim, viewExtent: viewExtent),
+                dimple: config.isBlackHolePlanet || config.isGalacticCenter ? FlammDimple(
+                    width: wellWidthFraction * viewExtent,
+                    depthScale: depthFraction * viewExtent,
+                    cap: capFraction * viewExtent
+                ) : nil
+            )
         }
         let softening = InitialConditions.softening(config: config)
         return .newtonian(
@@ -182,5 +228,14 @@ extension GravityWellSurface {
             depthScale: depthFraction * viewExtent,
             cap: capFraction * viewExtent
         )
+    }
+
+    /// Multiplier that brings a true-scale funnel's depth up to
+    /// `minimumFlammDepthFraction` of the view; 1 if it is already that deep.
+    /// The true depth, 2√(rₛ·rim), shrinks relative to the view as √(rₛ/extent).
+    private static func flammExaggeration(rs: Double, rim: Double, viewExtent: Double) -> Double {
+        let trueDepth = flammDepth(r: 0, rs: rs, rim: rim)
+        guard trueDepth > 0, viewExtent > 0 else { return 1 }
+        return max(1, minimumFlammDepthFraction * viewExtent / trueDepth)
     }
 }
