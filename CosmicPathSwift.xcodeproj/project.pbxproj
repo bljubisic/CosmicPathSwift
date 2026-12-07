@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		E4A1C0012F00000100AB0001 /* KickstartExchange in Frameworks */ = {isa = PBXBuildFile; productRef = E4A1C0022F00000100AB0002 /* KickstartExchange */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		E4239C3F2D33EA130011DE77 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -66,6 +70,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E4A1C0012F00000100AB0001 /* KickstartExchange in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -127,6 +132,7 @@
 			);
 			name = CosmicPathSwift;
 			packageProductDependencies = (
+				E4A1C0022F00000100AB0002 /* KickstartExchange */,
 			);
 			productName = CosmicPathSwift;
 			productReference = E4239C2A2D33EA110011DE77 /* CosmicPathSwift.app */;
@@ -210,6 +216,9 @@
 			);
 			mainGroup = E4239C212D33EA110011DE77;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				E4A1C0032F00000100AB0003 /* XCRemoteSwiftPackageReference "KickstartSDK" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E4239C2B2D33EA110011DE77 /* Products */;
 			projectDirPath = "";
@@ -581,6 +590,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		E4A1C0032F00000100AB0003 /* XCRemoteSwiftPackageReference "KickstartSDK" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/twostraws/KickstartSDK";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.6.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E4A1C0022F00000100AB0002 /* KickstartExchange */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E4A1C0032F00000100AB0003 /* XCRemoteSwiftPackageReference "KickstartSDK" */;
+			productName = KickstartExchange;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = E4239C222D33EA110011DE77 /* Project object */;
 }

@@ -5,9 +5,11 @@
 //  "What am I looking at?" (issue #34): renders `InfoContent` for the current
 //  scene. Opened from the ⓘ button next to the other controls. The content is
 //  rebuilt from the view model on every update, so the numbers stay in step
-//  with the metrics panel while the simulation runs.
+//  with the metrics panel while the simulation runs. A Kickstart Exchange
+//  banner closes the list, below the explanations.
 //
 
+import KickstartExchange
 import SwiftUI
 
 struct InfoSheetView: View {
@@ -42,6 +44,11 @@ struct InfoSheetView: View {
                             }
                         }
                     }
+                }
+                Section {
+                    ExchangeBannerAdView(apiKey: "ks_live_fHWQV4va6pA_z8ZqrlKI3pGLzDfqMUqopv6Aw9y9lFA")
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
             }
             .navigationTitle("What Am I Looking At?")
