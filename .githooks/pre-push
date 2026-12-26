@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+#
+# pre-push — a second AI agent (OpenCode) reviews outgoing changes and can block the push.
+#
+# Turn it on once per clone:
+#   git config core.hooksPath .githooks
+#
+# Settings (git config ai-review.<name> <value>):
+#   model      OpenCode model as provider/model (default: OpenCode's own default)
+#   timeout    seconds to wait for the review (default 300)
+#   max-rounds blocked reviews in a row before a human has to decide (default 3)
+#   max-bytes  largest diff to send (default 400000)
+#   simulator  simulator UDID; when set, unit tests must pass before the review
+#   lint       false turns off the SwiftLint report (it never blocks)
+#
+# Any failure to get a clear verdict blocks the push. To push without a review:
+#   AI_REVIEW=skip git push
+
+set -uo pipefail
+
+readonly DELETED_SHA_PATTERN='^0+$'
+# OpenCode ignores SIGTERM, so `timeout` follows up with SIGKILL after this many seconds.
+readonly KILL_GRACE_SECONDS=5
+readonly TIMED_OUT_STATUSES=' 124 137 '
+readonly STATE_DIR="$(git rev-parse --absolute-git-dir)/ai-review"
+readonly PASSED_FILE="$STATE_DIR/passed"
+readonly REMOTE_NAME="${1:-origin}"
+# Generated files and binaries that would only add noise to a review.
+readonly REVIEW_PATHS=(. ':(exclude,glob)**/*.pbxproj' ':(exclude,glob)**/xcuserdata/**'
+  ':(exclude,glob)**/Package.resolved' ':(exclude,glob)**/*.xcassets/**')
+
+say() { echo "[ai-review] $*" >&2; }
+setting() { git config --get "ai-review.$1" || echo "$2"; }
+
+readonly MODEL="$(setting model '')"
+readonly TIMEOUT_SECONDS="$(setting timeout 300)"
+readonly MAX_ROUNDS="$(setting max-rounds 3)"
+readonly MAX_BYTES="$(setting max-bytes 400000)"
+readonly SIMULATOR="$(setting simulator '')"
+
+# Prints the commit to diff against: what the remote already has, or else the
+# point where the branch left main.
+base_commit() {
+  local local_sha="$1" remote_sha="$2"
+  if git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+    echo "$remote_sha"
+  else
+    git merge-base "refs/remotes/$REMOTE_NAME/main" "$local_sha" 2>/dev/null ||
+      git hash-object -t tree /dev/null
+  fi
+}
+
+# Shows SwiftLint errors on added lines only; older ones are not this push's problem.
+report_lint() {
+  local diff_file="$1"
+  [ "$(setting lint true)" = true ] && command -v swiftlint >/dev/null || return 0
+  local files=()
+  while IFS= read -r file; do
+    [ -f "$file" ] && files+=("$file")
+  done < <(sed -n 's#^+++ b/\(.*\.swift\)$#\1#p' "$diff_file")
+  [ "${#files[@]}" -gt 0 ] || return 0
+  swiftlint lint --quiet "${files[@]}" 2>/dev/null | awk -v root="$PWD/" '
+    NR == FNR {
+      if (/^\+\+\+ b\//) file = substr($0, 7)
+      else if (/^@@/) { split($3, range, /[+,]/); line = range[2] }
+      else if (/^\+/) added[file ":" line++]
+      else if (/^ /) line++
+      next
+    }
+    / error: / {
+      sub(root, "")
+      split($0, parts, ":")
+      if ((parts[1] ":" parts[2]) in added) print "[ai-review] lint (not blocking): " $0
+    }' "$diff_file" - >&2
+}
+
+run_unit_tests() {
+  [ -n "$SIMULATOR" ] || return 0
+  local log="$STATE_DIR/tests.log"
+  say 'running unit tests...'
+  xcodebuild test -project CosmicPathSwift.xcodeproj -scheme CosmicPathSwift \
+    -destination "id=$SIMULATOR" -only-testing:CosmicPathSwiftTests \
+    > "$log" 2>&1 < /dev/null && return 0
+  grep -E 'error:|failed' "$log" | head -20 >&2
+  say "unit tests failed, push blocked. Full log: $log"
+  return 1
+}
+
+# Writes the review to $2. Fails unless OpenCode finished normally.
+ask_reviewer() {
+  local diff_file="$1" review_file="$2" status=0
+  local model_args=()
+  [ -n "$MODEL" ] && model_args=(--model "$MODEL")
+  timeout -k "$KILL_GRACE_SECONDS" "$TIMEOUT_SECONDS" opencode run --agent reviewer \
+    ${model_args[@]+"${model_args[@]}"} \
+    'Review the attached diff of the commits about to be pushed.' \
+    --file "$diff_file" > "$review_file" 2> "$review_file.log" < /dev/null || status=$?
+  [ "$status" -eq 0 ] && return 0
+  if [[ "$TIMED_OUT_STATUSES" == *" $status "* ]]; then
+    say "the review timed out after ${TIMEOUT_SECONDS}s."
+  else
+    say "OpenCode failed (exit $status):"
+    tail -5 "$review_file.log" >&2
+  fi
+  return 1
+}
+
+# The verdict counts only as the very last line, so quoting one in the text can't pass.
+verdict_of() {
+  sed $'s/\x1b\\[[0-9;]*m//g' "$1" | awk 'NF { last = $0 } END { print last }' |
+    sed -nE 's/^VERDICT: (PASS|BLOCK)[[:space:]]*$/\1/p'
+}
+
+record_block() {
+  local rounds_file="$1" round
+  round=$(($(cat "$rounds_file" 2>/dev/null || echo 0) + 1))
+  echo "$round" > "$rounds_file"
+  say "push blocked, round $round of $MAX_ROUNDS."
+  if [ "$round" -ge "$MAX_ROUNDS" ]; then
+    say 'Agents: stop here and ask the user how to proceed. Do not retry or skip the review.'
+  else
+    say 'Fix the CRITICAL and HIGH findings, commit, and push again.'
+  fi
+}
+
+review_range() {
+  local ref="$1" base="$2" head="$3"
+  local slug; slug="$(echo "${ref#refs/heads/}" | git hash-object --stdin)"
+  local diff_file="$STATE_DIR/$slug.diff" review_file="$STATE_DIR/$slug.review"
+  git diff --no-ext-diff --no-color "$base" "$head" -- "${REVIEW_PATHS[@]}" > "$diff_file" ||
+    { say 'could not read the diff, push blocked.'; return 1; }
+  [ -s "$diff_file" ] || return 0
+  if [ "$(wc -c < "$diff_file")" -gt "$MAX_BYTES" ]; then
+    say "the diff is over $MAX_BYTES bytes, too large to review. Push it in smaller parts."
+    return 1
+  fi
+  report_lint "$diff_file"
+  run_unit_tests || return 1
+  say "reviewing ${ref#refs/heads/} with ${MODEL:-the default OpenCode model}..."
+  ask_reviewer "$diff_file" "$review_file" || return 1
+  cat "$review_file" >&2
+  case "$(verdict_of "$review_file")" in
+    PASS) rm -f "$STATE_DIR/$slug.rounds"; echo "$base $head" >> "$PASSED_FILE" ;;
+    BLOCK) record_block "$STATE_DIR/$slug.rounds"; return 1 ;;
+    *) say 'the reviewer gave no clear verdict, push blocked.'; return 1 ;;
+  esac
+}
+
+main() {
+  if [ "${AI_REVIEW:-}" = skip ]; then say 'skipped (AI_REVIEW=skip).'; return 0; fi
+  local tool
+  for tool in opencode timeout; do
+    command -v "$tool" >/dev/null || { say "$tool is not installed, push blocked."; return 1; }
+  done
+  mkdir -p "$STATE_DIR" || return 1
+  local local_ref local_sha remote_ref remote_sha base
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    [[ "$local_sha" =~ $DELETED_SHA_PATTERN ]] && continue
+    base="$(base_commit "$local_sha" "$remote_sha")"
+    # GitHub can drop the connection during a long review; the retry must not start over.
+    if grep -qxF "$base $local_sha" "$PASSED_FILE" 2>/dev/null; then
+      say 'already reviewed, passing.'
+      continue
+    fi
+    review_range "$remote_ref" "$base" "$local_sha" || return 1
+  done
+}
+
+main

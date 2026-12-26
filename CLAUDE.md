@@ -21,6 +21,10 @@ There is no iPhone 16 simulator on this machine; pick a UDID from `xcrun simctl 
 
 Tests use Swift Testing (`import Testing`, `@Test`, `#expect`), not XCTest.
 
+## Pushing
+
+A `pre-push` hook (`.githooks/pre-push`) has a second agent review outgoing commits. It can take several minutes, so run `git push` with a 10-minute timeout. If it blocks, check each CRITICAL and HIGH finding against the code, fix the real ones, commit and push again; if you think a finding is wrong, tell the user instead of working around it. After three blocked rounds, or if the reviewer itself fails, stop and ask the user. Never bypass the hook or set `AI_REVIEW=skip` unless the user tells you to.
+
 ## Architecture
 
 MVVM with a protocol-based physics engine for testability.
