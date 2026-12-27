@@ -195,6 +195,8 @@ git config core.hooksPath .githooks
 git config ai-review.model opencode/deepseek-v4.1-flash-free   # any model from `opencode models`
 ```
 
+- Needs the `opencode` and `timeout` commands; without them every push is blocked. If
+  `command -v timeout` prints nothing, run `brew install coreutils`
 - Skip one review: `AI_REVIEW=skip git push`
 - Also run the unit tests before each review: `git config ai-review.simulator <SIMULATOR_UDID>`
 - Other settings are listed at the top of the hook; test it with `.githooks/tests/pre-push-test.sh`
