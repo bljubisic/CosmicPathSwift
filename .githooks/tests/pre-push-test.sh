@@ -110,6 +110,14 @@ printf '#!/bin/sh\nexit 0\n' > "$CASE_DIR/bin/xcodebuild"
 check 'passing unit tests go on to the review' push
 check 'the review then ran' called 1
 
+# Sleep pauses the time limit and drops the connection to GitHub.
+new_repo awake; commit_file a.swift 'let a = 1'
+printf '#!/bin/sh\necho "$@" > "%s/awake"\n' "$CASE_DIR" > "$CASE_DIR/bin/caffeinate"; chmod +x "$CASE_DIR/bin/caffeinate"
+check 'push with caffeinate available goes through' push
+# The hook starts it in the background, so give it a moment to report.
+for _ in 1 2 3 4 5; do [ -s "$CASE_DIR/awake" ] && break; sleep 1; done
+check 'the Mac is kept awake while the hook runs' grep -qE '^-i -w [0-9]+$' "$CASE_DIR/awake"
+
 new_repo skip; commit_file a.swift 'let a = 1'; export AI_REVIEW=skip
 check 'AI_REVIEW=skip pushes' push
 check 'AI_REVIEW=skip calls no reviewer' called 0

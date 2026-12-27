@@ -38,6 +38,12 @@ readonly MAX_ROUNDS="$(setting max-rounds 3)"
 readonly MAX_BYTES="$(setting max-bytes 400000)"
 readonly SIMULATOR="$(setting simulator '')"
 
+# Idle sleep pauses `timeout` and makes GitHub drop the connection. Ends with this process.
+keep_awake() {
+  command -v caffeinate >/dev/null || return 0
+  caffeinate -i -w $$ > /dev/null 2>&1 < /dev/null &
+}
+
 # Prints the commit to diff against: what the remote already has, or else the
 # point where the branch left main.
 base_commit() {
@@ -153,6 +159,7 @@ main() {
     command -v "$tool" >/dev/null || { say "$tool is not installed, push blocked."; return 1; }
   done
   mkdir -p "$STATE_DIR" || return 1
+  keep_awake
   local local_ref local_sha remote_ref remote_sha base
   while read -r local_ref local_sha remote_ref remote_sha; do
     [[ "$local_sha" =~ $DELETED_SHA_PATTERN ]] && continue
