@@ -184,6 +184,25 @@ for usage and the store texts.
 
 ---
 
+## AI review before a push
+
+`.githooks/pre-push` sends outgoing changes to a read-only [OpenCode](https://opencode.ai)
+agent (`.opencode/agents/reviewer.md`) and blocks the push on serious findings. The diff goes
+to the model provider you choose. Turn it on once per clone:
+
+```bash
+git config core.hooksPath .githooks
+git config ai-review.model opencode/deepseek-v4.1-flash-free   # any model from `opencode models`
+```
+
+- Needs the `opencode` and `timeout` commands; without them every push is blocked. If
+  `command -v timeout` prints nothing, run `brew install coreutils`
+- Skip one review: `AI_REVIEW=skip git push`
+- Also run the unit tests before each review: `git config ai-review.simulator <SIMULATOR_UDID>`
+- Other settings are listed at the top of the hook; test it with `.githooks/tests/pre-push-test.sh`
+
+---
+
 ## Contributing
 
 Issues and pull requests are welcome. Please add or update Swift Testing tests for any
