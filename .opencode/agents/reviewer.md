@@ -2,6 +2,7 @@
 description: Read-only reviewer that decides whether a push may go ahead
 mode: primary
 temperature: 0.1
+steps: 8
 permission:
   "*": deny
   read:
