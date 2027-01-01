@@ -16,6 +16,9 @@ struct InfoSheetView: View {
     let viewModel: SimulationViewModel
     /// False for App Store screenshots, which must not show adverts (issue #46).
     var showsAdvert = true
+    /// Fixed sheet height (fraction of the screen) for App Store screenshots;
+    /// nil keeps the medium and large detents.
+    var fixedHeightFraction: Double?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -64,8 +67,14 @@ struct InfoSheetView: View {
             }
         }
         // Medium detent leaves the scene visible while reading about it.
-        .presentationDetents([.medium, .large])
+        .presentationDetents(detents)
         .preferredColorScheme(.dark)
+    }
+}
+
+private extension InfoSheetView {
+    var detents: Set<PresentationDetent> {
+        fixedHeightFraction.map { [.fraction($0)] } ?? [.medium, .large]
     }
 }
 

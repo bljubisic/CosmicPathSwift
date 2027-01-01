@@ -17,6 +17,15 @@ struct SimulationViewport: View {
     /// Floating controls over the canvas (from its bottom edge), so the sheet can centre above them.
     var contentInsets = EdgeInsets()
 
+    /// Width of the 3D sheet; only Debug screenshot scenes widen it.
+    private var sheetScale: Double {
+        #if DEBUG
+        ScreenshotScene.fromLaunchArguments?.sheetScale ?? 1
+        #else
+        1
+        #endif
+    }
+
     /// Share of Split's height (portrait) the orbit view takes; the sheet gets the rest.
     private static let splitOrbitFraction: CGFloat = 0.4
 
@@ -28,7 +37,7 @@ struct SimulationViewport: View {
         case .threeD:
             GravityWellView(viewModel: viewModel, canvasSize: $canvasSize, overlayInsets: overlayInsets,
                             showsFormulas: showsFormulas, showsEventBanner: showsEventBanner,
-                            contentInsets: contentInsets)
+                            sheetScale: sheetScale, contentInsets: contentInsets)
         case .split:
             split
         }

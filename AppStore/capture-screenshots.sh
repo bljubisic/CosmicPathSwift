@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# capture-screenshots.sh — App Store screenshots for the Custom Product Pages (issue #33).
+# capture-screenshots.sh — App Store screenshots for the main listing and the
+# Custom Product Pages (issues #33, #46).
 #
 # Builds the Debug app once, then for each device and each page it launches the
 # app with `-screenshotScene <scene>` (see CosmicPathSwift/Views/ScreenshotScene.swift).
@@ -11,12 +12,13 @@
 #
 # Usage:
 #   AppStore/capture-screenshots.sh                     # all pages, both devices
-#   AppStore/capture-screenshots.sh black-holes         # one page
+#   AppStore/capture-screenshots.sh black-holes         # one page (main, black-holes, three-body)
 #   AppStore/capture-screenshots.sh --video <scene> <seconds> [device]
 #                                                       # raw preview clip (.mov)
 #   AppStore/capture-screenshots.sh --artwork [page]    # header (3840 × 1646) and
 #                                                       # search results (3840 × 2560)
-#                                                       # images for every scene, to
+#                                                       # images for every scene (3D scenes
+#                                                       # draw the gravity-well sheet), to
 #                                                       # AppStore/artwork/<scene>-<asset>.png
 #
 # Environment overrides:
@@ -42,8 +44,9 @@ readonly OUTPUT_DIR="$SCRIPT_DIR/screenshots"
 readonly ARTWORK_DIR="$SCRIPT_DIR/artwork"
 # Artwork chosen per page, `page:asset:scene` (see AppStore/custom-product-pages.md).
 # Copied to AppStore/artwork/<page>-<asset>.png, ready for App Store Connect.
-readonly ARTWORK_PICKS="black-holes:header:horizonPlunge black-holes:searchResults:blackHoleVisual
-three-body:header:figureEight three-body:searchResults:figureEight"
+readonly ARTWORK_PICKS="main:header:probe3D main:searchResults:figureEight3D
+black-holes:header:probe3D black-holes:searchResults:blackHoleSplit
+three-body:header:figureEight3D three-body:searchResults:figureEight3D"
 # Seconds the app needs to render and write both artwork PNGs after freezing.
 readonly ARTWORK_RENDER_SECONDS=6
 readonly APP_PATH="$BUILD_DIR/Build/Products/Debug-iphonesimulator/$SCHEME.app"
@@ -54,17 +57,23 @@ readonly LAUNCH_SECONDS="${LAUNCH_SECONDS:-12}"
 # Each page lists `scene:seconds` in App Store order. Seconds = the scene's
 # `captureMoment` in ScreenshotScene.swift, rounded up (for event scenes, when
 # the event has reliably happened). The script waits LAUNCH_SECONDS on top.
-readonly PAGE_BLACK_HOLES="planetDisruption:22 probeRosette:8 horizonPlunge:8 blackHoleVisual:6 s2:5"
-readonly PAGE_THREE_BODY="figureEight:12 threeBodyChaos:45 pythagoreanEjection:25 lagrangeBreakup:45"
+# The new gravity-well and Info sheet shots (issue #46) come first; the 2D shots
+# after them stay as candidates. Apple takes at most 10 per page, so pick the
+# final order and drop the rest when uploading (see custom-product-pages.md).
+readonly PAGE_MAIN="probe3D:8 blackHoleSplit:6 figureEight3D:50 blackHoleInfo:6 planetDisruption:22"
+readonly PAGE_BLACK_HOLES="probe3D:8 blackHoleSplit:6 blackHoleInfo:6 planetDisruption:22 probeRosette:8 horizonPlunge:8 blackHoleVisual:6 s2:5"
+readonly PAGE_THREE_BODY="figureEight3D:50 pythagoreanSplit:10 figureEight:12 threeBodyChaos:45 pythagoreanEjection:25 lagrangeBreakup:45"
+readonly ALL_PAGES="main black-holes three-body"
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 page_scenes() {
     case "$1" in
+        main) echo "$PAGE_MAIN" ;;
         black-holes) echo "$PAGE_BLACK_HOLES" ;;
         three-body) echo "$PAGE_THREE_BODY" ;;
-        *) fail "unknown page '$1' (expected black-holes or three-body)" ;;
+        *) fail "unknown page '$1' (expected main, black-holes or three-body)" ;;
     esac
 }
 
@@ -160,8 +169,9 @@ copy_artwork_picks() {
 }
 
 render_artwork() {
-    local pages=("$@") udid page entry scene delay container
-    [[ ${#pages[@]} -gt 0 ]] || pages=(black-holes three-body)
+    local pages=("$@") udid page entry scene delay container rendered=" "
+    # shellcheck disable=SC2206  # intentional word splitting of the default list
+    [[ ${#pages[@]} -gt 0 ]] || pages=($ALL_PAGES)
     udid="$IPHONE_UDID"   # any device: the canvas is re-rendered at the asset sizes
     build_app
     prepare_device "$udid"
@@ -172,6 +182,9 @@ render_artwork() {
         for entry in $(page_scenes "$page"); do
             scene="${entry%%:*}"
             delay="${entry##*:}"
+            # Pages share scenes; render each one once.
+            [[ "$rendered" == *" $scene "* ]] && continue
+            rendered="$rendered$scene "
             log "artwork: $scene (frozen after ~${delay}s)"
             rm -f "$container/Documents/artwork/$scene-"*.png
             launch_scene "$udid" "$scene" -artworkExport YES
@@ -195,7 +208,7 @@ main() {
         record_video "$2" "$3" "${4:-iphone}"
         return
     fi
-    local pages=("${@:-black-holes three-body}")
+    local pages=("${@:-$ALL_PAGES}")
     # shellcheck disable=SC2206  # intentional word splitting of the default list
     pages=(${pages[*]})
     build_app

@@ -90,7 +90,7 @@ enum ScreenshotScene: String, CaseIterable {
         // The view variants freeze where their 2D twins do; tuned by eye in PR 3 (issue #46).
         case .probe3D: return .afterRunning(seconds: 6)
         case .blackHoleSplit, .blackHoleInfo: return .afterRunning(seconds: 4)
-        case .figureEight3D: return .atSimulatedTime(130, timeout: 30)
+        case .figureEight3D: return .atSimulatedTime(130, timeout: 90)
         // Mid-encounter, before the ejection, so the wells are still close together.
         case .pythagoreanSplit: return .afterRunning(seconds: 8)
         }
@@ -106,8 +106,27 @@ enum ScreenshotScene: String, CaseIterable {
         }
     }
 
+    /// Pinch zoom of the gravity-well sheet for the shot. Full-screen 3D shots
+    /// zoom in so the sheet fills the frame; other scenes keep the default.
+    var wellZoom: Double {
+        switch self {
+        case .probe3D: return 1.6
+        case .figureEight3D: return 1.2
+        default: return 1
+        }
+    }
+
+    /// Width of the well sheet for the shot, relative to the app's. Full-screen
+    /// 3D shots widen it so it runs off every edge instead of ending mid-frame.
+    var sheetScale: Double { viewMode == .threeD ? 3 : 1 }
+
     /// Whether the Info sheet is open over the scene.
     var opensInfoSheet: Bool { self == .blackHoleInfo }
+
+    /// Height of the Info sheet as a fraction of the screen, or nil for the app's
+    /// own detents. The shot keeps the sheet low so the black hole stays visible
+    /// above it, and tall enough for the whole "The Scene" section.
+    var infoSheetFraction: Double? { opensInfoSheet ? 0.4 : nil }
 
     /// Whether the Info sheet shows the Kickstart Exchange advert. Screenshots
     /// never do: Debug builds request test adverts.

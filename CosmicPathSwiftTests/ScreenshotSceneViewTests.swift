@@ -57,6 +57,39 @@ struct ScreenshotSceneViewTests {
         #expect(vm.config.advanced.display.viewMode == .threeD)
     }
 
+    @Test func onlySheetScenesZoomTheWell() {
+        for scene in ScreenshotScene.allCases {
+            if scene.viewMode == .threeD {
+                #expect(scene.wellZoom > 1)
+                #expect(scene.sheetScale > 1)
+            } else {
+                #expect(scene.wellZoom == 1)
+                #expect(scene.sheetScale == 1)
+            }
+        }
+    }
+
+    @MainActor
+    @Test func sceneWellZoomSurvivesRun() {
+        let vm = SimulationViewModel { MockSimulationEngine(bodies: $0.bodies) }
+        let scene = ScreenshotScene.probe3D
+        vm.run(scene.config, canvasSize: CGSize(width: 440, height: 956))
+        vm.wellCamera.setZoom(scene.wellZoom)
+        #expect(vm.wellCamera.zoom == scene.wellZoom)
+    }
+
+    @Test func onlyTheInfoSceneFixesTheSheetHeight() throws {
+        for scene in ScreenshotScene.allCases {
+            if scene.opensInfoSheet {
+                let fraction = try #require(scene.infoSheetFraction)
+                // Low enough to leave the scene's subject (mid-screen) visible.
+                #expect((0.2...0.5).contains(fraction))
+            } else {
+                #expect(scene.infoSheetFraction == nil)
+            }
+        }
+    }
+
     @Test func infoSheetHidesAdvertOnlyForScreenshotScenes() {
         #expect(ScreenshotScene.showsAdvert(scene: nil))
         for scene in ScreenshotScene.allCases {

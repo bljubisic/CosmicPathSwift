@@ -60,7 +60,8 @@ struct ContentView: View {
             AdvancedControlsView(viewModel: viewModel)
         }
         .sheet(isPresented: $isShowingInfo) {
-            InfoSheetView(viewModel: viewModel, showsAdvert: showsInfoAdvert)
+            InfoSheetView(viewModel: viewModel, showsAdvert: showsInfoAdvert,
+                          fixedHeightFraction: infoSheetFraction)
         }
         // Deep links (`cosmicpath://scenario/<group>/<name>`, issue #33). Unknown links
         // just open the app. Until the canvas has a size, the scenario waits.
@@ -90,6 +91,9 @@ struct ContentView: View {
             viewModel.run(config, canvasSize: newSize)
             #if DEBUG
             if !isFromLink {
+                if let scene = ScreenshotScene.fromLaunchArguments {
+                    viewModel.wellCamera.setZoom(scene.wellZoom)
+                }
                 freezeScreenshotScene()
                 // `-openInfo YES` also opens the info sheet, for screenshots of it.
                 if UserDefaults.standard.bool(forKey: "openInfo")
@@ -107,6 +111,15 @@ struct ContentView: View {
         ScreenshotScene.showsAdvert(scene: ScreenshotScene.fromLaunchArguments)
         #else
         true
+        #endif
+    }
+
+    /// A screenshot scene's fixed Info sheet height; nil in the app itself.
+    private var infoSheetFraction: Double? {
+        #if DEBUG
+        ScreenshotScene.fromLaunchArguments?.infoSheetFraction
+        #else
+        nil
         #endif
     }
 
