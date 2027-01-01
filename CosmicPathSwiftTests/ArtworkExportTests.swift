@@ -9,6 +9,7 @@
 
 import Testing
 import Foundation
+import SwiftUI
 @testable import CosmicPathSwift
 
 struct ArtworkAssetTests {
@@ -68,6 +69,59 @@ struct ArtworkFitTests {
             vm.resizeCanvas(asset.pointSize)
             #expect(ArtworkExport.viewportScaleRange.contains(ArtworkExport.fittingScale(vm, asset: asset)))
         }
+    }
+
+    // MARK: 3D (issue #46)
+
+    private func makeWellViewModel(_ scenario: AppScenario, mode: CanvasViewMode, asset: ArtworkAsset) -> SimulationViewModel {
+        let vm = SimulationViewModel { MockSimulationEngine(bodies: $0.bodies) }
+        var config = scenario.config
+        config.advanced.display.viewMode = mode
+        vm.config = config
+        vm.setup(canvasSize: asset.pointSize)
+        return vm
+    }
+
+    /// The fitted layout the export draws: the wells' bottoms, trails and contours.
+    private func fittedPoints(_ vm: SimulationViewModel, asset: ArtworkAsset) -> [CGPoint] {
+        let scene = try! #require(vm.gravityWellScene)
+        let zoom = ArtworkExport.fittingWellZoom(vm, asset: asset)
+        let transformer = GravityWellLayout.transformer(
+            scene: scene, size: asset.pointSize, azimuth: vm.cameraAzimuth,
+            elevation: vm.wellCameraElevation, zoom: zoom)
+        let mesh = GravityWellMesh.make(scene: scene, transformer: transformer)
+        let shift = GravityWellLayout.verticalShift(mesh: mesh, size: asset.pointSize, contentInsets: EdgeInsets())
+        return ArtworkExport.fitPoints(of: mesh).map { CGPoint(x: $0.x, y: $0.y + shift) }
+    }
+
+    @Test(arguments: ArtworkAsset.allCases, [CanvasViewMode.threeD, .split])
+    func wellsFitInsideSafeArea(asset: ArtworkAsset, mode: CanvasViewMode) {
+        for scenario in [AppScenario.probe, .figureEight, .blackHoleVisual, .pythagorean] {
+            let vm = makeWellViewModel(scenario, mode: mode, asset: asset)
+            let safe = asset.safeArea.applying(CGAffineTransform(scaleX: 1 / asset.renderScale, y: 1 / asset.renderScale))
+            for point in fittedPoints(vm, asset: asset) {
+                #expect(safe.insetBy(dx: -0.5, dy: -0.5).contains(point), "\(scenario) \(asset) \(mode): \(point) outside \(safe)")
+            }
+        }
+    }
+
+    @Test func wellZoomStaysInItsRange() {
+        for asset in ArtworkAsset.allCases {
+            let vm = makeWellViewModel(.figureEight, mode: .threeD, asset: asset)
+            #expect(WellCamera.zoomRange.contains(ArtworkExport.fittingWellZoom(vm, asset: asset)))
+        }
+    }
+
+    @Test func wellZoomIsOneWithoutAScene() {
+        let vm = makeWellViewModel(.figureEight, mode: .twoD, asset: .header)
+        #expect(vm.gravityWellScene == nil)
+        #expect(ArtworkExport.fittingWellZoom(vm, asset: .header) == 1)
+    }
+
+    @Test func wellModesUseTheSheetForArtwork() {
+        #expect(!ArtworkExport.rendersWellSheet(for: .twoD))
+        #expect(ArtworkExport.rendersWellSheet(for: .split))
+        #expect(ArtworkExport.rendersWellSheet(for: .threeD))
     }
 
     /// Zooming out by 2 halves every body's offset from the canvas centre.

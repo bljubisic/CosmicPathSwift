@@ -83,6 +83,7 @@ enum ArtworkExport {
         // Simulation only: no centre-of-mass marker, no habitable zone.
         viewModel.config.advanced.display.showCenterOfMass = false
         viewModel.setHabitableZoneVisible(false)
+        let originalWellZoom = viewModel.wellCamera.zoom
         do {
             try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
             for asset in ArtworkAsset.allCases {
@@ -92,6 +93,7 @@ enum ArtworkExport {
             logger.error("Artwork export for \(name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
         }
         viewModel.setViewportScale(1)
+        viewModel.wellCamera.pinch(scale: 1, from: originalWellZoom)
         viewModel.resizeCanvas(canvasSize)
     }
 
@@ -101,11 +103,11 @@ enum ArtworkExport {
         let size = asset.pointSize
         viewModel.setViewportScale(1)
         viewModel.resizeCanvas(size)
-        viewModel.setViewportScale(fittingScale(viewModel, asset: asset))
+        applyFit(to: viewModel, asset: asset)
         let content = ZStack {
             // The canvas background is 95% black; App Store assets can't have alpha.
             Color.black
-            SimulationCanvasView(viewModel: viewModel, canvasSize: .constant(size), showsOverlays: false)
+            artwork(for: viewModel, asset: asset, size: size)
         }
         .frame(width: size.width, height: size.height)
         .environment(\.colorScheme, .dark)
@@ -122,6 +124,35 @@ enum ArtworkExport {
 }
 
 extension ArtworkExport {
+    /// The picture for `asset`: the 2D orbit canvas, or (issue #46) the gravity-well
+    /// sheet for Split and 3D scenes. The artwork has no room for a second panel,
+    /// so Split is shown as the sheet alone. No overlays, caption or controls.
+    @MainActor @ViewBuilder
+    fileprivate static func artwork(for viewModel: SimulationViewModel, asset: ArtworkAsset, size: CGSize) -> some View {
+        if rendersWellSheet(for: viewModel.config.advanced.display.viewMode) {
+            GravityWellView(viewModel: viewModel, canvasSize: .constant(size), drivesSimulation: false,
+                            showsFormulas: false, showsEventBanner: false, showsOverlays: false,
+                            showsDepthCaption: false)
+        } else {
+            SimulationCanvasView(viewModel: viewModel, canvasSize: .constant(size), showsOverlays: false)
+        }
+    }
+
+    /// Zooms the view model so the scene fills the safe area: the sheet's camera
+    /// for well views, the viewport for the orbit canvas. Done before the view is
+    /// built, so nothing changes state while SwiftUI renders.
+    @MainActor
+    fileprivate static func applyFit(to viewModel: SimulationViewModel, asset: ArtworkAsset) {
+        if rendersWellSheet(for: viewModel.config.advanced.display.viewMode) {
+            viewModel.wellCamera.pinch(scale: fittingWellZoom(viewModel, asset: asset), from: 1)
+        } else {
+            viewModel.setViewportScale(fittingScale(viewModel, asset: asset))
+        }
+    }
+
+    /// Whether `mode` is exported as the gravity-well sheet.
+    static func rendersWellSheet(for mode: CanvasViewMode) -> Bool { mode != .twoD }
+
     /// Zoom bounds, so a tiny trail (a plunge) or a far-flung body can't
     /// blow the scene up or shrink it to a dot.
     static let viewportScaleRange: ClosedRange<Double> = 0.4...4
@@ -140,6 +171,38 @@ extension ArtworkExport {
         let halfSafeHeight = asset.safeArea.height / asset.renderScale / 2 * ArtworkAsset.safeAreaFill
         let scale = max(maxDX / halfSafeWidth, maxDY / halfSafeHeight)
         return min(max(Double(scale), viewportScaleRange.lowerBound), viewportScaleRange.upperBound)
+    }
+}
+
+extension ArtworkExport {
+    /// The points of `mesh` the fit keeps inside the safe area: where the bodies
+    /// sit, their trails and the contours of their wells. The grid is left out,
+    /// so it can fill the crop margins.
+    static func fitPoints(of mesh: GravityWellMesh) -> [CGPoint] {
+        mesh.bodyPoints + mesh.trails.flatMap { $0 } + mesh.contours.flatMap(\.points)
+    }
+
+    /// Well-camera zoom that fits `fitPoints` into the safe area. Points are laid
+    /// out as `GravityWellView` does: elevation and azimuth as they are, centred
+    /// vertically on the sheet. Zooming by `z` multiplies every offset from the
+    /// canvas centre (and from the sheet's middle) by `z`, so the fit is direct.
+    @MainActor
+    static func fittingWellZoom(_ viewModel: SimulationViewModel, asset: ArtworkAsset) -> Double {
+        guard let scene = viewModel.gravityWellScene else { return 1 }
+        let size = asset.pointSize
+        let transformer = GravityWellLayout.transformer(
+            scene: scene, size: size, azimuth: viewModel.cameraAzimuth,
+            elevation: viewModel.wellCameraElevation, zoom: 1)
+        let mesh = GravityWellMesh.make(scene: scene, transformer: transformer)
+        let points = fitPoints(of: mesh)
+        guard let bounds = mesh.verticalBounds, !points.isEmpty else { return 1 }
+        let sheetMiddle = (bounds.lowerBound + bounds.upperBound) / 2
+        let maxDX = points.map { abs($0.x - size.width / 2) }.max() ?? 0
+        let maxDY = points.map { abs($0.y - sheetMiddle) }.max() ?? 0
+        let halfSafeWidth = asset.safeArea.width / asset.renderScale / 2 * ArtworkAsset.safeAreaFill
+        let halfSafeHeight = asset.safeArea.height / asset.renderScale / 2 * ArtworkAsset.safeAreaFill
+        let zoom = min(halfSafeWidth / max(maxDX, 1e-6), halfSafeHeight / max(maxDY, 1e-6))
+        return min(max(Double(zoom), WellCamera.zoomRange.lowerBound), WellCamera.zoomRange.upperBound)
     }
 }
 

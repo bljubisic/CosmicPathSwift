@@ -23,6 +23,9 @@ struct GravityWellView: View {
     var showsFormulas = true
     var showsEventBanner = true
     var showsOverlays = true
+    /// The "depth ×N" caption. Separate from `showsOverlays`, which Split turns
+    /// off while keeping the caption; the App Store artwork turns it off (issue #46).
+    var showsDepthCaption = true
     /// Parts of the panel covered by floating controls; the sheet centres in the rest.
     var contentInsets = EdgeInsets()
 
@@ -50,7 +53,7 @@ struct GravityWellView: View {
                     .offset(y: verticalShift(mesh: mesh, size: geometry.size))
                 }
 
-                if let label = exaggerationLabel {
+                if showsDepthCaption, let label = exaggerationLabel {
                     exaggerationCaption(label)
                 }
 
@@ -98,28 +101,15 @@ struct GravityWellView: View {
 
     /// Orthographic camera on the CoM-centred scene, zoomed by the pinch.
     private func makeTransformer(scene: GravityWellScene, size: CGSize) -> CoordinateTransformer {
-        CoordinateTransformer(
-            canvasSize: size,
-            simulationSeparation: scene.viewExtent / viewModel.wellCamera.zoom,
-            azimuth: viewModel.cameraAzimuth,
-            elevation: viewModel.wellCameraElevation
+        GravityWellLayout.transformer(
+            scene: scene, size: size, azimuth: viewModel.cameraAzimuth,
+            elevation: viewModel.wellCameraElevation, zoom: viewModel.wellCamera.zoom
         )
     }
 
-    /// Moves the drawing so the sheet and its wells sit centred in the part of
-    /// the panel the floating controls leave free (the wells hang below the plane
-    /// the camera is centred on). If the controls leave too little room, the
-    /// whole panel is used.
     private func verticalShift(mesh: GravityWellMesh, size: CGSize) -> CGFloat {
-        guard let bounds = mesh.verticalBounds else { return 0 }
-        let free = size.height - contentInsets.top - contentInsets.bottom
-        let usesInsets = free >= size.height * Self.minimumFreeFraction
-        let center = usesInsets ? contentInsets.top + free / 2 : size.height / 2
-        return center - (bounds.lowerBound + bounds.upperBound) / 2
+        GravityWellLayout.verticalShift(mesh: mesh, size: size, contentInsets: contentInsets)
     }
-
-    /// Below this share of the panel left free, the insets are ignored.
-    private static let minimumFreeFraction: CGFloat = 0.4
 
     private var rotateGesture: some Gesture {
         DragGesture(minimumDistance: 2)
