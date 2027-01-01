@@ -11,7 +11,7 @@
 import Foundation
 
 /// A ready-made setup the app can open directly, from a deep link or a screenshot scene.
-enum AppScenario: String, CaseIterable, Sendable {
+enum AppScenario: String, CaseIterable, Equatable, Sendable {
     /// Visual Black Hole Mode: accretion disk, horizon, photon sphere, ISCO and habitable zone.
     case blackHoleVisual
     /// Realistic probe on an eccentric orbit a few rₛ out: a precessing rosette at true scale.

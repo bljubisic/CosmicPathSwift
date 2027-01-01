@@ -32,6 +32,16 @@ enum ScreenshotScene: String, CaseIterable {
     case pythagoreanEjection
     /// Lagrange triangle, captured as it comes apart.
     case lagrangeBreakup
+    /// `probeRosette` seen as the 3D gravity-well sheet (issue #46).
+    case probe3D
+    /// Visual Black Hole Mode in Split view: orbits above, wells below.
+    case blackHoleSplit
+    /// Visual Black Hole Mode with the Info sheet open over it.
+    case blackHoleInfo
+    /// `figureEight` seen as the 3D gravity-well sheet.
+    case figureEight3D
+    /// Pythagorean problem in Split view, mid-encounter.
+    case pythagoreanSplit
 
     /// Probe distance for `horizonPlunge`: inside the ISCO (3 rₛ), so no stable orbit.
     static let plungeDistanceRs = 2.5
@@ -77,8 +87,31 @@ enum ScreenshotScene: String, CaseIterable {
         case .pythagoreanEjection: return .afterEvent(seconds: 0.3, timeout: 90)
         // Intact until ≈ 470; by 510 it has broken into loops; B and C merge by ≈ 630.
         case .lagrangeBreakup: return .atSimulatedTime(510, timeout: 90)
+        // The view variants freeze where their 2D twins do; tuned by eye in PR 3 (issue #46).
+        case .probe3D: return .afterRunning(seconds: 6)
+        case .blackHoleSplit, .blackHoleInfo: return .afterRunning(seconds: 4)
+        case .figureEight3D: return .atSimulatedTime(130, timeout: 30)
+        // Mid-encounter, before the ejection, so the wells are still close together.
+        case .pythagoreanSplit: return .afterRunning(seconds: 8)
         }
     }
+
+    /// The view mode the scene is shot in. `run(_:)` keeps the current mode, so
+    /// `ContentView` sets this on the view model before running the scene.
+    var viewMode: CanvasViewMode {
+        switch self {
+        case .probe3D, .figureEight3D: return .threeD
+        case .blackHoleSplit, .pythagoreanSplit: return .split
+        default: return .twoD
+        }
+    }
+
+    /// Whether the Info sheet is open over the scene.
+    var opensInfoSheet: Bool { self == .blackHoleInfo }
+
+    /// Whether the Info sheet shows the Kickstart Exchange advert. Screenshots
+    /// never do: Debug builds request test adverts.
+    static func showsAdvert(scene: ScreenshotScene?) -> Bool { scene == nil }
 
     /// Waits for `captureMoment`, then freezes `viewModel` in its running layout.
     @MainActor
@@ -109,13 +142,13 @@ enum ScreenshotScene: String, CaseIterable {
     /// The deep-link scenario this scene is based on.
     var scenario: AppScenario {
         switch self {
-        case .blackHoleVisual: return .blackHoleVisual
-        case .probeRosette, .horizonPlunge: return .probe
+        case .blackHoleVisual, .blackHoleSplit, .blackHoleInfo: return .blackHoleVisual
+        case .probeRosette, .horizonPlunge, .probe3D: return .probe
         case .planetDisruption: return .planet
         case .s2: return .s2
         case .threeBodyChaos: return .chaos
-        case .figureEight: return .figureEight
-        case .pythagoreanEjection: return .pythagorean
+        case .figureEight, .figureEight3D: return .figureEight
+        case .pythagoreanEjection, .pythagoreanSplit: return .pythagorean
         case .lagrangeBreakup: return .lagrange
         }
     }

@@ -60,7 +60,7 @@ struct ContentView: View {
             AdvancedControlsView(viewModel: viewModel)
         }
         .sheet(isPresented: $isShowingInfo) {
-            InfoSheetView(viewModel: viewModel)
+            InfoSheetView(viewModel: viewModel, showsAdvert: showsInfoAdvert)
         }
         // Deep links (`cosmicpath://scenario/<group>/<name>`, issue #33). Unknown links
         // just open the app. Until the canvas has a size, the scenario waits.
@@ -73,9 +73,11 @@ struct ContentView: View {
             }
         }
         #if DEBUG
-        // `-viewMode split|threeD` opens the gravity-well view, for screenshots.
+        // A screenshot scene's view mode, or `-viewMode split|threeD` (which wins),
+        // opens the gravity-well view. `run(_:)` keeps the mode, so it is set first.
         .onAppear {
-            if let mode = UserDefaults.standard.string(forKey: "viewMode").flatMap(CanvasViewMode.init(rawValue:)) {
+            let launchMode = UserDefaults.standard.string(forKey: "viewMode").flatMap(CanvasViewMode.init(rawValue:))
+            if let mode = launchMode ?? ScreenshotScene.fromLaunchArguments?.viewMode {
                 viewModel.config.advanced.display.viewMode = mode
             }
         }
@@ -90,10 +92,22 @@ struct ContentView: View {
             if !isFromLink {
                 freezeScreenshotScene()
                 // `-openInfo YES` also opens the info sheet, for screenshots of it.
-                if UserDefaults.standard.bool(forKey: "openInfo") { isShowingInfo = true }
+                if UserDefaults.standard.bool(forKey: "openInfo")
+                    || ScreenshotScene.fromLaunchArguments?.opensInfoSheet == true {
+                    isShowingInfo = true
+                }
             }
             #endif
         }
+    }
+
+    /// Whether the Info sheet shows its advert: never in a screenshot scene.
+    private var showsInfoAdvert: Bool {
+        #if DEBUG
+        ScreenshotScene.showsAdvert(scene: ScreenshotScene.fromLaunchArguments)
+        #else
+        true
+        #endif
     }
 
     /// Debug only: the App Store screenshot scene named by `-screenshotScene <name>`.

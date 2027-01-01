@@ -14,6 +14,8 @@ import SwiftUI
 
 struct InfoSheetView: View {
     let viewModel: SimulationViewModel
+    /// False for App Store screenshots, which must not show adverts (issue #46).
+    var showsAdvert = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -45,10 +47,12 @@ struct InfoSheetView: View {
                         }
                     }
                 }
-                Section {
-                    ExchangeBannerAdView(apiKey: "ks_live_fHWQV4va6pA_z8ZqrlKI3pGLzDfqMUqopv6Aw9y9lFA")
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                if showsAdvert {
+                    Section {
+                        ExchangeBannerAdView(apiKey: "ks_live_fHWQV4va6pA_z8ZqrlKI3pGLzDfqMUqopv6Aw9y9lFA")
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
                 }
             }
             .navigationTitle("What Am I Looking At?")
