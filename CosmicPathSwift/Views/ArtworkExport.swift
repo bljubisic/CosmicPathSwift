@@ -93,7 +93,7 @@ enum ArtworkExport {
             logger.error("Artwork export for \(name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
         }
         viewModel.setViewportScale(1)
-        viewModel.wellCamera.pinch(scale: 1, from: originalWellZoom)
+        viewModel.wellCamera.setZoom(originalWellZoom)
         viewModel.resizeCanvas(canvasSize)
     }
 
@@ -132,7 +132,7 @@ extension ArtworkExport {
         if rendersWellSheet(for: viewModel.config.advanced.display.viewMode) {
             GravityWellView(viewModel: viewModel, canvasSize: .constant(size), drivesSimulation: false,
                             showsFormulas: false, showsEventBanner: false, showsOverlays: false,
-                            showsDepthCaption: false)
+                            showsDepthCaption: false, sheetScale: sheetScale)
         } else {
             SimulationCanvasView(viewModel: viewModel, canvasSize: .constant(size), showsOverlays: false)
         }
@@ -144,11 +144,19 @@ extension ArtworkExport {
     @MainActor
     fileprivate static func applyFit(to viewModel: SimulationViewModel, asset: ArtworkAsset) {
         if rendersWellSheet(for: viewModel.config.advanced.display.viewMode) {
-            viewModel.wellCamera.pinch(scale: fittingWellZoom(viewModel, asset: asset), from: 1)
+            viewModel.wellCamera.setZoom(fittingWellZoom(viewModel, asset: asset), within: wellZoomRange)
         } else {
             viewModel.setViewportScale(fittingScale(viewModel, asset: asset))
         }
     }
+
+    /// Zoom bounds of the artwork's sheet. Wider than the pinch range, so long
+    /// trails (the Pythagorean problem) still fit the safe area.
+    static let wellZoomRange: ClosedRange<Double> = 0.2...3
+
+    /// How much wider than in the app the artwork's sheet is, so its grid runs
+    /// past the crop edges of the wide header and search images.
+    static let sheetScale = 6.0
 
     /// Whether `mode` is exported as the gravity-well sheet.
     static func rendersWellSheet(for mode: CanvasViewMode) -> Bool { mode != .twoD }
@@ -193,7 +201,7 @@ extension ArtworkExport {
         let transformer = GravityWellLayout.transformer(
             scene: scene, size: size, azimuth: viewModel.cameraAzimuth,
             elevation: viewModel.wellCameraElevation, zoom: 1)
-        let mesh = GravityWellMesh.make(scene: scene, transformer: transformer)
+        let mesh = GravityWellMesh.make(scene: scene, transformer: transformer, sheetScale: sheetScale)
         let points = fitPoints(of: mesh)
         guard let bounds = mesh.verticalBounds, !points.isEmpty else { return 1 }
         let sheetMiddle = (bounds.lowerBound + bounds.upperBound) / 2
@@ -202,7 +210,7 @@ extension ArtworkExport {
         let halfSafeWidth = asset.safeArea.width / asset.renderScale / 2 * ArtworkAsset.safeAreaFill
         let halfSafeHeight = asset.safeArea.height / asset.renderScale / 2 * ArtworkAsset.safeAreaFill
         let zoom = min(halfSafeWidth / max(maxDX, 1e-6), halfSafeHeight / max(maxDY, 1e-6))
-        return min(max(Double(zoom), WellCamera.zoomRange.lowerBound), WellCamera.zoomRange.upperBound)
+        return min(max(Double(zoom), wellZoomRange.lowerBound), wellZoomRange.upperBound)
     }
 }
 

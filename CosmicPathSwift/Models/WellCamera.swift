@@ -55,6 +55,12 @@ final class WellCameraState {
         zoom = min(max(base * scale, range.lowerBound), range.upperBound)
     }
 
+    /// Sets the zoom to `value` within `range`, wider than `WellCamera.zoomRange`
+    /// where the caller needs it (the App Store artwork fit, issue #46).
+    func setZoom(_ value: Double, within range: ClosedRange<Double> = WellCamera.zoomRange) {
+        zoom = min(max(value, range.lowerBound), range.upperBound)
+    }
+
     /// The elevation for `preset`, at zoom 1.
     func apply(_ preset: CameraPreset) {
         elevation = WellCamera.elevation(for: preset)

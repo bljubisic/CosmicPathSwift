@@ -82,16 +82,38 @@ struct ArtworkFitTests {
         return vm
     }
 
-    /// The fitted layout the export draws: the wells' bottoms, trails and contours.
-    private func fittedPoints(_ vm: SimulationViewModel, asset: ArtworkAsset) -> [CGPoint] {
+    /// The layout the export draws, fitted: its mesh and the vertical shift the view applies.
+    private func fittedLayout(_ vm: SimulationViewModel, asset: ArtworkAsset) -> (mesh: GravityWellMesh, shift: CGFloat) {
         let scene = try! #require(vm.gravityWellScene)
         let zoom = ArtworkExport.fittingWellZoom(vm, asset: asset)
         let transformer = GravityWellLayout.transformer(
             scene: scene, size: asset.pointSize, azimuth: vm.cameraAzimuth,
             elevation: vm.wellCameraElevation, zoom: zoom)
-        let mesh = GravityWellMesh.make(scene: scene, transformer: transformer)
+        let mesh = GravityWellMesh.make(scene: scene, transformer: transformer, sheetScale: ArtworkExport.sheetScale)
         let shift = GravityWellLayout.verticalShift(mesh: mesh, size: asset.pointSize, contentInsets: EdgeInsets())
-        return ArtworkExport.fitPoints(of: mesh).map { CGPoint(x: $0.x, y: $0.y + shift) }
+        return (mesh, shift)
+    }
+
+    /// The fitted layout's wells' bottoms, trails and contours, as drawn.
+    private func fittedPoints(_ vm: SimulationViewModel, asset: ArtworkAsset) -> [CGPoint] {
+        let layout = fittedLayout(vm, asset: asset)
+        return ArtworkExport.fitPoints(of: layout.mesh).map { CGPoint(x: $0.x, y: $0.y + layout.shift) }
+    }
+
+    /// The enlarged sheet reaches past every edge of the image, so the grid
+    /// fills the crop margins as it does in the 2D artwork.
+    @Test(arguments: ArtworkAsset.allCases, [CanvasViewMode.threeD, .split])
+    func sheetCoversTheWholeImage(asset: ArtworkAsset, mode: CanvasViewMode) {
+        for scenario in [AppScenario.probe, .figureEight, .blackHoleVisual, .pythagorean] {
+            let vm = makeWellViewModel(scenario, mode: mode, asset: asset)
+            let layout = fittedLayout(vm, asset: asset)
+            let points = layout.mesh.gridLines.flatMap { $0 }
+            let size = asset.pointSize
+            #expect((points.map(\.x).min() ?? .infinity) <= 0, "\(scenario) \(asset): left edge")
+            #expect((points.map(\.x).max() ?? 0) >= size.width, "\(scenario) \(asset): right edge")
+            #expect((points.map(\.y).min() ?? .infinity) + layout.shift <= 0, "\(scenario) \(asset): top edge")
+            #expect((points.map(\.y).max() ?? 0) + layout.shift >= size.height, "\(scenario) \(asset): bottom edge")
+        }
     }
 
     @Test(arguments: ArtworkAsset.allCases, [CanvasViewMode.threeD, .split])
@@ -108,7 +130,7 @@ struct ArtworkFitTests {
     @Test func wellZoomStaysInItsRange() {
         for asset in ArtworkAsset.allCases {
             let vm = makeWellViewModel(.figureEight, mode: .threeD, asset: asset)
-            #expect(WellCamera.zoomRange.contains(ArtworkExport.fittingWellZoom(vm, asset: asset)))
+            #expect(ArtworkExport.wellZoomRange.contains(ArtworkExport.fittingWellZoom(vm, asset: asset)))
         }
     }
 

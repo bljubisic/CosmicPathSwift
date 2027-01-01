@@ -145,6 +145,16 @@ struct GravityWellMeshTests {
         #expect(mesh.rings.map(\.kind) == [.schwarzschild])
         #expect(mesh.rings[0].points.count == GravityWellMesh.contourSamples + 1)
     }
+
+    /// Artwork draws a larger sheet (issue #46): wider at the same line spacing.
+    @Test func sheetScaleWidensTheGridAtTheSameSpacing() {
+        let base = GravityWellMesh.make(scene: scene(), transformer: transformer(), gridLineCount: 10, samplesPerLine: 20)
+        let wide = GravityWellMesh.make(scene: scene(), transformer: transformer(), gridLineCount: 10, samplesPerLine: 20, sheetScale: 3)
+        #expect(wide.gridLines.count == 3 * (base.gridLines.count - 2) + 2)
+        let baseWidth = (base.gridLines.flatMap { $0 }.map(\.x).max() ?? 0) - (base.gridLines.flatMap { $0 }.map(\.x).min() ?? 0)
+        let wideWidth = (wide.gridLines.flatMap { $0 }.map(\.x).max() ?? 0) - (wide.gridLines.flatMap { $0 }.map(\.x).min() ?? 0)
+        #expect(wideWidth > 2 * baseWidth)
+    }
 }
 
 // MARK: - Camera state
@@ -170,5 +180,15 @@ struct WellCameraStateTests {
         camera.apply(.edgeOn)
         #expect(camera.zoom == 1)
         #expect(camera.elevation == WellCamera.elevation(for: .edgeOn))
+    }
+
+    @Test func setZoomUsesTheGivenRange() {
+        let camera = WellCameraState()
+        camera.setZoom(0.2, within: 0.2...3)
+        #expect(camera.zoom == 0.2)
+        camera.setZoom(0.2)
+        #expect(camera.zoom == WellCamera.zoomRange.lowerBound)
+        camera.setZoom(10)
+        #expect(camera.zoom == WellCamera.zoomRange.upperBound)
     }
 }

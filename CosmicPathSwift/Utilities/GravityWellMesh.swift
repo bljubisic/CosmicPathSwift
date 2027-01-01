@@ -66,9 +66,11 @@ struct GravityWellMesh {
 
     // MARK: Building
 
+    /// `sheetScale` widens the sheet without changing its line spacing; the App
+    /// Store artwork uses it so the grid runs past the crop edges (issue #46).
     static func make(
         scene: GravityWellScene, transformer: CoordinateTransformer,
-        gridLineCount: Int = 30, samplesPerLine: Int = 60
+        gridLineCount: Int = 30, samplesPerLine: Int = 60, sheetScale: Double = 1
     ) -> GravityWellMesh {
         let surface = scene.surface
         let project = { (point: PlanePoint) -> CGPoint in
@@ -77,7 +79,11 @@ struct GravityWellMesh {
         let bodies = scene.bodies.map { lift($0.position, on: surface) }
         let depths = bodies.map { transformer.depthOf($0) }
         return GravityWellMesh(
-            gridLines: grid(halfSize: sheetHalfSize(scene), lines: gridLineCount, samples: samplesPerLine).map { $0.map(project) },
+            gridLines: grid(
+                halfSize: sheetHalfSize(scene) * sheetScale,
+                lines: Int((Double(gridLineCount) * sheetScale).rounded()),
+                samples: Int((Double(samplesPerLine) * sheetScale).rounded())
+            ).map { $0.map(project) },
             contours: contours(scene).map { Contour(bodyIndex: $0.index, points: $0.circle.map(project)) },
             rings: scene.rings.map { Ring(kind: $0.kind, points: circle(center: $0.center, radius: $0.radius).map(project)) },
             trails: scene.trails.map { $0.map(project) },

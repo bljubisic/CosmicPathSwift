@@ -26,6 +26,8 @@ struct GravityWellView: View {
     /// The "depth ×N" caption. Separate from `showsOverlays`, which Split turns
     /// off while keeping the caption; the App Store artwork turns it off (issue #46).
     var showsDepthCaption = true
+    /// Widens the drawn sheet (App Store artwork, issue #46); 1 in the app.
+    var sheetScale = 1.0
     /// Parts of the panel covered by floating controls; the sheet centres in the rest.
     var contentInsets = EdgeInsets()
 
@@ -45,7 +47,7 @@ struct GravityWellView: View {
 
                 if let scene = viewModel.gravityWellScene {
                     let transformer = makeTransformer(scene: scene, size: geometry.size)
-                    let mesh = GravityWellMesh.make(scene: scene, transformer: transformer)
+                    let mesh = GravityWellMesh.make(scene: scene, transformer: transformer, sheetScale: sheetScale)
                     Group {
                         sheet(mesh: mesh, scene: scene)
                         bodies(mesh: mesh, scene: scene, transformer: transformer, size: geometry.size)
